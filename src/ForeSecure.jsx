@@ -28,19 +28,6 @@ import { T, FONTS } from "./theme";
 
 /* ---------------------------------------------------------------- content -- */
 
-const tickerFeed = [
-  { level: "WARNING",  loc: "Manila, PH",     type: "Typhoon track shift",           t: "00:12" },
-  { level: "WATCH",    loc: "Lagos, NG",      type: "Civil demonstration planned",   t: "00:47" },
-  { level: "ADVISORY", loc: "Lyon, FR",       type: "Rail strike, Line B",           t: "01:03" },
-  { level: "WARNING",  loc: "São Paulo, BR",  type: "Flash flood alert",             t: "01:19" },
-  { level: "WATCH",    loc: "Jakarta, ID",    type: "Air quality — hazardous",       t: "01:40" },
-  { level: "ADVISORY", loc: "Austin, US",     type: "Severe thunderstorm cell",      t: "02:05" },
-  { level: "WARNING",  loc: "Nairobi, KE",    type: "Road closure — main corridor",  t: "02:31" },
-];
-
-const levelColor = (lvl) =>
-  lvl === "WARNING" ? T.red : lvl === "WATCH" ? T.amber : T.inkLow;
-
 const officeLocations = [
   { city: "Bengaluru, India", role: "Primary operations & watch desk" },
 ];
@@ -49,21 +36,25 @@ const DOMAINS = [
   {
     icon: Plane,
     title: "Travel risk",
+    image: "/images/domains/travel-risk-domain.jpg",
     desc: "Itineraries sync from your travel provider at booking. Origin, transit, and destination are all watched — nobody goes dark between legs.",
   },
   {
     icon: CloudLightning,
     title: "Weather & hazards",
+    image: "/images/domains/weather-hazards.jpg",
     desc: "Storm, flood, wildfire, and seismic activity scored against your exact site footprint rather than a whole region.",
   },
   {
     icon: ShieldAlert,
     title: "Unrest & security",
+    image: "/images/domains/unrest-security.jpg",
     desc: "Protest movement, transit disruption, and security incidents ranked by proximity to your people and confirmed before dispatch.",
   },
   {
     icon: HeartPulse,
     title: "Health advisories",
+    image: "/images/domains/health-advisories.jpg",
     desc: "Outbreak surveillance and verified medical guidance for personnel deployed outside their home territory.",
   },
 ];
@@ -706,6 +697,322 @@ function HeroImage({ src }) {
   );
 }
 
+/* ---- Ambient starfield ------------------------------------------------------
+   The backdrop behind the hero and coverage sections: a parallax star layer,
+   drifting nebula blooms, and occasional comets.
+
+   Two constraints shaped this. First, it must never be mistaken for signal —
+   this is a threat-monitoring product, so a streaking light could read as an
+   alert. Comets are therefore cool-toned (violet, blue, teal) and never red or
+   gold, which are the palette's meaning-bearing colours. Second, it sits
+   behind body copy, so peak brightness is capped well below the text.
+   -------------------------------------------------------------------------- */
+
+// Cool hues only. Red and gold belong to threat states and brand respectively.
+const SKY_HUES = [
+  [150, 130, 255],   // violet
+  [90, 160, 255],    // blue
+  [90, 220, 220],    // teal
+  [200, 190, 255],   // pale lilac
+];
+
+function Starfield() {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let raf, W = 0, H = 0;
+    let stars = [], rings = [], blooms = [], comets = [];
+    let last = 0, nextComet = 1200;
+    // Gradients are expensive to construct, and creating ~80 of them per frame
+    // was the single largest cost here. The star halo is the same shape every
+    // time, so it is drawn once into a sprite and then stamped; the nebula
+    // blooms are static, so they are baked into an offscreen layer.
+    const haloCache = new Map();
+    let bloomLayer = null;
+
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+    function build() {
+      const rect = canvas.getBoundingClientRect();
+      W = rect.width; H = rect.height;
+      if (!W || !H) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Three depth layers. Nearer stars are larger, brighter, and drift
+      // faster — that difference is what produces the sense of depth.
+      const total = Math.min(420, Math.round((W * H) / 4200));
+      stars = Array.from({ length: total }, () => {
+        const depth = Math.random();
+        const near = depth > 0.82;
+        return {
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: near ? rand(1.1, 1.9) : rand(0.3, 1.0),
+          base: near ? rand(0.45, 0.8) : rand(0.08, 0.34),
+          hue: Math.random() < 0.4 ? pick(SKY_HUES) : [225, 235, 250],
+          tw: Math.random() * Math.PI * 2,
+          tws: rand(0.004, 0.016),
+          dx: rand(-0.05, 0.05) * (0.3 + depth),
+          dy: rand(-0.05, 0.05) * (0.3 + depth),
+          near,
+        };
+      });
+
+      // Orbital arcs, anchored off the lower left so they never form a ring
+      // concentric with the globe on the right.
+      const ox = W * 0.24, oy = H * 1.05;
+      rings = [0.5, 0.72, 0.96, 1.22].map((k, i) => ({
+        x: ox, y: oy, r: Math.min(W, H * 0.75) * k, a: 0.13 - i * 0.022,
+      }));
+
+      // Slow colour blooms — this is where most of the "vibrance" comes from,
+      // since large soft gradients read as colour without adding brightness.
+      blooms = [
+        { x: W * 0.18, y: H * 0.22, r: Math.min(W, H) * 0.45, c: [120, 90, 255], a: 0.10, p: 0 },
+        { x: W * 0.82, y: H * 0.62, r: Math.min(W, H) * 0.5,  c: [60, 160, 230], a: 0.085, p: 2.1 },
+        { x: W * 0.55, y: H * 0.92, r: Math.min(W, H) * 0.42, c: [60, 200, 200], a: 0.07, p: 4.2 },
+      ];
+
+      comets = [];
+
+      // Bake the blooms once. They only pulse in opacity, which can be done
+      // with globalAlpha when stamping rather than by rebuilding gradients.
+      bloomLayer = document.createElement("canvas");
+      bloomLayer.width = Math.max(1, Math.round(W));
+      bloomLayer.height = Math.max(1, Math.round(H));
+      const bl = bloomLayer.getContext("2d");
+      bl.globalCompositeOperation = "lighter";
+      for (const b of blooms) {
+        const g = bl.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+        g.addColorStop(0, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},${b.a})`);
+        g.addColorStop(0.55, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},${b.a * 0.28})`);
+        g.addColorStop(1, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},0)`);
+        bl.fillStyle = g;
+        bl.beginPath();
+        bl.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        bl.fill();
+      }
+
+      haloCache.clear();
+    }
+
+    // One 32px sprite per hue, reused for every near star.
+    function halo(hue) {
+      const key = hue.join(",");
+      let sprite = haloCache.get(key);
+      if (sprite) return sprite;
+      const size = 32;
+      sprite = document.createElement("canvas");
+      sprite.width = sprite.height = size;
+      const sc = sprite.getContext("2d");
+      const g = sc.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      g.addColorStop(0, `rgba(${hue[0]},${hue[1]},${hue[2]},0.5)`);
+      g.addColorStop(1, `rgba(${hue[0]},${hue[1]},${hue[2]},0)`);
+      sc.fillStyle = g;
+      sc.fillRect(0, 0, size, size);
+      haloCache.set(key, sprite);
+      return sprite;
+    }
+
+    function spawnComet() {
+      const hue = pick(SKY_HUES);
+      // Enter from the top edge, travelling down-right at a shallow angle.
+      const fromLeft = Math.random() < 0.7;
+      const ang = rand(0.42, 0.72);
+      const speed = rand(0.34, 0.62);
+      comets.push({
+        x: fromLeft ? rand(-W * 0.1, W * 0.55) : rand(W * 0.5, W * 1.05),
+        y: rand(-H * 0.15, H * 0.12),
+        vx: Math.cos(ang) * speed * (fromLeft ? 1 : -0.55),
+        vy: Math.sin(ang) * speed,
+        len: rand(90, 210),
+        hue,
+        life: 0,
+        max: rand(2600, 4200),
+        w: rand(1.1, 2.0),
+      });
+    }
+
+    function draw(now) {
+      if (!W || !H) { raf = requestAnimationFrame(draw); return; }
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
+
+      ctx.clearRect(0, 0, W, H);
+      const t = now * 0.001;
+
+      // --- nebula blooms (baked; only the opacity breathes) ------------------
+      if (bloomLayer) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = reduced ? 1 : 0.82 + 0.18 * Math.sin(t * 0.22);
+        ctx.drawImage(bloomLayer, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
+
+      // --- orbital arcs ----------------------------------------------------
+      for (const ring of rings) {
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(150,175,215,${Math.max(0, ring.a)})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // --- stars -----------------------------------------------------------
+      ctx.globalCompositeOperation = "lighter";
+      for (const st of stars) {
+        if (!reduced) {
+          st.x += st.dx; st.y += st.dy; st.tw += st.tws;
+          if (st.x < -3) st.x = W + 3; else if (st.x > W + 3) st.x = -3;
+          if (st.y < -3) st.y = H + 3; else if (st.y > H + 3) st.y = -3;
+        }
+        const a = reduced ? st.base : st.base * (0.6 + 0.4 * Math.sin(st.tw));
+        const [r, g, b] = st.hue;
+        if (st.near) {
+          const sprite = halo(st.hue);
+          const d = st.r * 9;
+          ctx.globalAlpha = a;
+          ctx.drawImage(sprite, st.x - d / 2, st.y - d / 2, d, d);
+          ctx.globalAlpha = 1;
+        }
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+        ctx.fill();
+      }
+
+      // --- comets ----------------------------------------------------------
+      if (!reduced) {
+        nextComet -= dt;
+        if (nextComet <= 0 && comets.length < 2) {
+          spawnComet();
+          nextComet = rand(4200, 9000);
+        }
+        for (let i = comets.length - 1; i >= 0; i--) {
+          const c = comets[i];
+          c.life += dt;
+          c.x += c.vx * dt * 0.06 * 16;
+          c.y += c.vy * dt * 0.06 * 16;
+
+          // Fade in and out so it never pops on or off.
+          const p = c.life / c.max;
+          const fade = p < 0.12 ? p / 0.12 : p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
+
+          const mag = Math.hypot(c.vx, c.vy) || 1;
+          const tx = c.x - (c.vx / mag) * c.len;
+          const ty = c.y - (c.vy / mag) * c.len;
+          const [r, g, b] = c.hue;
+
+          const tail = ctx.createLinearGradient(c.x, c.y, tx, ty);
+          tail.addColorStop(0, `rgba(255,255,255,${0.85 * fade})`);
+          tail.addColorStop(0.18, `rgba(${r},${g},${b},${0.6 * fade})`);
+          tail.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          ctx.strokeStyle = tail;
+          ctx.lineWidth = c.w;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(c.x, c.y);
+          ctx.stroke();
+
+          const head = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 9);
+          head.addColorStop(0, `rgba(255,255,255,${0.9 * fade})`);
+          head.addColorStop(0.4, `rgba(${r},${g},${b},${0.45 * fade})`);
+          head.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          ctx.fillStyle = head;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (p >= 1 || c.x < -c.len - 40 || c.x > W + c.len + 40 || c.y > H + c.len + 40) {
+            comets.splice(i, 1);
+          }
+        }
+      }
+      ctx.globalCompositeOperation = "source-over";
+
+      raf = requestAnimationFrame(draw);
+    }
+
+    build();
+    raf = requestAnimationFrame(draw);
+    const onResize = () => build();
+    window.addEventListener("resize", onResize);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", onResize); };
+  }, []);
+
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden="true"
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }}
+    />
+  );
+}
+
+/* ---- Coverage domain tile --------------------------------------------------
+   A photographic tile: at rest it shows the icon and title, and on hover the
+   description slides up. Same interaction as the SOP/ERP tiles, at a smaller
+   scale — these sit four across rather than two.
+   -------------------------------------------------------------------------- */
+function DomainTile({ domain }) {
+  const { icon: Icon, title, desc, image } = domain;
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasImage = image && !failed;
+
+  return (
+    <div
+      className={`fs-dtile ${open ? "fs-dtile--open" : ""} ${hasImage ? "" : "fs-dtile--noimg"}`}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+      onClick={() => setOpen((v) => !v)}
+      tabIndex={0}
+      role="group"
+      aria-label={title}
+    >
+      {hasImage ? (
+        <img className="fs-dtile-img" src={image} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <div className="fs-dtile-img fs-dtile-fallback">
+          <ImageIcon size={20} color={T.goldDim} />
+          <div className="fs-mono" style={{ fontSize: 10, letterSpacing: ".04em", color: T.gold, marginTop: 9 }}>
+            {image ? image.split("/").pop() : "no image set"}
+          </div>
+          <div style={{ fontSize: 10.5, color: T.inkMid, marginTop: 6, lineHeight: 1.45 }}>
+            public/images/domains/
+          </div>
+        </div>
+      )}
+
+      <div className="fs-dtile-scrim" />
+
+      <div className="fs-dtile-body">
+        <div className="fs-dtile-icon"><Icon size={17} color={T.gold} /></div>
+        <h3 className="fs-display fs-dtile-title">{title}</h3>
+
+        <div className="fs-dtile-reveal">
+          <div style={{ minHeight: 0, overflow: "hidden" }}>
+            <p className="fs-dtile-desc">{desc}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---- Service tile ----------------------------------------------------------
    A large photographic tile with the copy laid over it. At rest it shows the
    label, title, and blurb; on hover the block lifts and the detail list slides
@@ -1321,8 +1628,6 @@ export default function ForeSecure() {
   const [dotMenuOpen, setDotMenuOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
   const navRef = useRef(null);
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
   const [liveArticles, setLiveArticles] = useState(null);
   const [regionNews, setRegionNews] = useState(null);
   const [newsError, setNewsError] = useState(null);
@@ -1762,6 +2067,77 @@ export default function ForeSecure() {
         }
         @media (max-width: 780px) { .fs-points-grid { grid-template-columns: 1fr; } }
 
+        /* ---- coverage domain tiles ---- */
+        .fs-dtile {
+          position: relative; overflow: hidden; border-radius: 14px;
+          aspect-ratio: 3/4; cursor: pointer; isolation: isolate; height: 100%;
+          border: 1px solid ${T.ridge};
+          transition: transform .5s cubic-bezier(.22,1,.36,1), border-color .4s, box-shadow .5s;
+        }
+        .fs-dtile:hover, .fs-dtile--open {
+          transform: translateY(-5px);
+          border-color: ${T.goldDim};
+          box-shadow: 0 26px 60px -28px rgba(0,0,0,.9);
+        }
+        .fs-dtile:focus-visible { outline: 2px solid ${T.gold}; outline-offset: 3px; }
+
+        .fs-dtile-img {
+          position: absolute; inset: 0; width: 100%; height: 100%;
+          object-fit: cover; display: block; z-index: 0;
+          transform: scale(1.02); filter: saturate(.8);
+          transition: transform 1s cubic-bezier(.22,1,.36,1), filter .5s ease;
+        }
+        .fs-dtile:hover .fs-dtile-img, .fs-dtile--open .fs-dtile-img {
+          transform: scale(1.1); filter: saturate(1);
+        }
+        .fs-dtile-fallback {
+          display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+          padding: 40px 16px 16px; background: ${T.panel}; text-align: center;
+        }
+
+        .fs-dtile-scrim {
+          position: absolute; inset: 0; z-index: 1; pointer-events: none;
+          background: linear-gradient(180deg, rgba(4,6,10,.2) 0%, rgba(4,6,10,.6) 48%, rgba(4,6,10,.94) 100%);
+          transition: opacity .45s ease;
+        }
+        .fs-dtile--noimg .fs-dtile-scrim { display: none; }
+        .fs-dtile--noimg { background: ${T.panel}; }
+
+        .fs-dtile-body {
+          position: absolute; inset: auto 0 0 0; z-index: 2; padding: 22px 20px 22px;
+        }
+        .fs-dtile-icon {
+          width: 38px; height: 38px; border-radius: 10px; margin-bottom: 14px;
+          background: rgba(212,169,71,.14); border: 1px solid ${T.goldDim};
+          display: flex; align-items: center; justify-content: center;
+          backdrop-filter: blur(4px);
+        }
+        .fs-dtile-title {
+          font-size: 17px; font-weight: 600; letter-spacing: -.01em;
+          color: #fff; margin: 0; line-height: 1.25;
+        }
+        /* 0fr -> 1fr is what lets a variable-height block animate open. */
+        .fs-dtile-reveal {
+          display: grid; grid-template-rows: 0fr;
+          transition: grid-template-rows .5s cubic-bezier(.22,1,.36,1);
+        }
+        .fs-dtile:hover .fs-dtile-reveal, .fs-dtile--open .fs-dtile-reveal {
+          grid-template-rows: 1fr;
+        }
+        .fs-dtile-desc {
+          font-size: 13px; line-height: 1.55; color: rgba(255,255,255,.82);
+          margin: 12px 0 0;
+          opacity: 0; transform: translateY(8px);
+          transition: opacity .45s ease .06s, transform .45s cubic-bezier(.22,1,.36,1) .06s;
+        }
+        .fs-dtile:hover .fs-dtile-desc, .fs-dtile--open .fs-dtile-desc {
+          opacity: 1; transform: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .fs-dtile-reveal { grid-template-rows: 1fr; }
+          .fs-dtile-desc { opacity: 1; transform: none; }
+        }
+
         /* ---- photographic tiles ---- */
         .fs-tile-grid {
           display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
@@ -2086,17 +2462,27 @@ export default function ForeSecure() {
       {/* ============================================================== HOME */}
       {page === "home" && (
         <>
+          {/* Hero and Coverage share one continuous starfield. Wrapping them
+              in a single positioned container means the field spans both
+              without a visible seam where one section ends. */}
+          <div style={{ position: "relative", overflow: "hidden" }}>
+            <Starfield />
+            {/* Fades the field out at the bottom so it ends in the page colour
+                rather than being cut off mid-sky. */}
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1,
+              background: `linear-gradient(180deg, transparent 55%, rgba(7,9,13,.7) 82%, ${T.void} 100%)` }} />
+
           {/* ---- HERO: the globe is the thesis ---- */}
-          <section style={{ position: "relative", overflow: "hidden", paddingTop: 24, paddingBottom: 40 }}>
+          <section style={{ position: "relative", zIndex: 2, paddingTop: 24, paddingBottom: 40 }}>
             <div className="fs-grid-bg" style={{ position: "absolute", inset: 0, maskImage: "radial-gradient(70% 60% at 50% 30%, #000 0%, transparent 100%)", WebkitMaskImage: "radial-gradient(70% 60% at 50% 30%, #000 0%, transparent 100%)" }} />
-            <div className="fs-scrollcue">
+            <div className="fs-scrollcue" style={{ zIndex: 2 }}>
               <span className="fs-mono" style={{ fontSize: 9.5, letterSpacing: ".28em", textTransform: "uppercase", color: T.inkLow }}>
                 Scroll
               </span>
               <span className="fs-scrollcue-rail" />
             </div>
 
-            <div className="fs-wrap" style={{ position: "relative" }}>
+            <div className="fs-wrap" style={{ position: "relative", zIndex: 2 }}>
               <div className="fs-hero-grid">
                 <div style={{ animation: "fs-fade-up .9s cubic-bezier(.22,1,.36,1) both" }}>
                   <Eyebrow live>{activeCount ? `${activeCount} events on watch` : "Watch desk online"}</Eyebrow>
@@ -2144,23 +2530,8 @@ export default function ForeSecure() {
             </div>
           </section>
 
-          {/* ---- TICKER ---- */}
-          <section style={{ background: T.hull, borderTop: `1px solid ${T.ridge}`, borderBottom: `1px solid ${T.ridge}`, padding: "14px 0", overflow: "hidden" }}>
-            <div className="fs-ticker-track">
-              {[...tickerFeed, ...tickerFeed].map((it, i) => (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "0 26px", borderRight: `1px solid ${T.ridge}`, whiteSpace: "nowrap" }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: levelColor(it.level), flexShrink: 0 }} />
-                  <span className="fs-mono" style={{ fontSize: 10.5, letterSpacing: ".12em", color: levelColor(it.level), fontWeight: 500 }}>{it.level}</span>
-                  <span style={{ fontSize: 13, color: T.ink, fontWeight: 500 }}>{it.loc}</span>
-                  <span style={{ fontSize: 13, color: T.inkMid }}>{it.type}</span>
-                  <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>T+{it.t}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
           {/* ---- COVERAGE DOMAINS (not numbered — not a sequence) ---- */}
-          <section className="fs-wrap" style={{ paddingTop: 100 }}>
+          <section className="fs-wrap" style={{ position: "relative", zIndex: 2, paddingTop: 100, paddingBottom: 40 }}>
             <Reveal>
               <Eyebrow>Coverage</Eyebrow>
               <h2 className="fs-display" style={{ fontSize: "clamp(28px,3.6vw,42px)", fontWeight: 700, letterSpacing: "-.028em", marginTop: 16, maxWidth: 640, lineHeight: 1.12 }}>
@@ -2169,22 +2540,14 @@ export default function ForeSecure() {
             </Reveal>
 
             <div className="fs-g4" style={{ marginTop: 44 }}>
-              {DOMAINS.map(({ icon: Icon, title, desc }, i) => (
-                <Reveal key={title} delay={i * 90} from={i % 2 ? "right" : "left"}>
-                  <div className="fs-card fs-card--hover" style={{ padding: 26, height: "100%", display: "flex", flexDirection: "column" }}>
-                    <div style={{
-                      width: 40, height: 40, borderRadius: 10, background: T.goldWash,
-                      border: `1px solid ${T.goldDim}`, display: "flex", alignItems: "center", justifyContent: "center",
-                    }}>
-                      <Icon size={18} color={T.gold} />
-                    </div>
-                    <h3 className="fs-display" style={{ fontSize: 17, fontWeight: 600, marginTop: 20, letterSpacing: "-.01em" }}>{title}</h3>
-                    <p style={{ fontSize: 13.5, color: T.inkMid, marginTop: 10, lineHeight: 1.6, flex: 1 }}>{desc}</p>
-                  </div>
+              {DOMAINS.map((d, i) => (
+                <Reveal key={d.title} delay={i * 90} from={i % 2 ? "right" : "left"}>
+                  <DomainTile domain={d} />
                 </Reveal>
               ))}
             </div>
           </section>
+          </div>
 
           {/* ---- ESCALATION PATH (numbered — order IS the information) ---- */}
           <section className="fs-wrap" style={{ paddingTop: 110 }}>
@@ -2254,40 +2617,10 @@ export default function ForeSecure() {
             </div>
           </section>
 
-          {/* ---- NEWSLETTER + CTA ---- */}
-          <section className="fs-wrap" style={{ paddingTop: 110 }}>
-            <Reveal from="scale">
-              <div style={{ position: "relative", borderRadius: 18, overflow: "hidden", border: `1px solid ${T.ridge}`, background: T.hull }}>
-                <div className="fs-grid-bg" style={{ position: "absolute", inset: 0, opacity: .25 }} />
-                <div style={{ position: "relative", padding: "48px 44px", display: "flex", flexWrap: "wrap", gap: 28, alignItems: "center", justifyContent: "space-between" }}>
-                  <div style={{ maxWidth: 440 }}>
-                    <Eyebrow>Monday briefing</Eyebrow>
-                    <h3 className="fs-display" style={{ fontSize: 25, fontWeight: 700, marginTop: 14, letterSpacing: "-.025em", lineHeight: 1.2 }}>
-                      The five threats worth your attention, every Monday.
-                    </h3>
-                  </div>
-                  {subscribed ? (
-                    <div style={{ color: T.gold, fontSize: 14.5, display: "flex", alignItems: "center", gap: 9 }}>
-                      <CheckCircle2 size={18} /> You're on the distribution list.
-                    </div>
-                  ) : (
-                    <form onSubmit={(e) => { e.preventDefault(); if (email.includes("@")) setSubscribed(true); }}
-                      style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                      <div style={{ display: "flex", alignItems: "center", background: T.void, borderRadius: 8, padding: "0 14px", border: `1px solid ${T.ridge}` }}>
-                        <Mail size={15} color={T.inkLow} />
-                        <input type="email" required placeholder="you@company.com" value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          style={{ background: "transparent", border: "none", color: T.ink, padding: "12px 10px", fontSize: 14, width: 210, outline: "none", fontFamily: "inherit" }} />
-                      </div>
-                      <button type="submit" className="fs-btn">Subscribe</button>
-                    </form>
-                  )}
-                </div>
-              </div>
-            </Reveal>
-
+          {/* ---- CLOSING CTA ---- */}
+          <section className="fs-wrap" style={{ paddingTop: 100 }}>
             <Reveal delay={100}>
-              <div style={{ textAlign: "center", marginTop: 60 }}>
+              <div style={{ textAlign: "center" }}>
                 <h3 className="fs-display" style={{ fontSize: "clamp(24px,3vw,34px)", fontWeight: 700, letterSpacing: "-.028em" }}>
                   Talk to an analyst, not a sales queue.
                 </h3>
