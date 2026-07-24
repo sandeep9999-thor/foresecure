@@ -915,6 +915,82 @@ function DomainTile({ domain }) {
   );
 }
 
+/* Procedural banner used on service pages that have no photograph: a layered
+   contour field generated from a seed, so every page gets distinct artwork with
+   nothing to license and nothing to load. */
+function ContourArt({ seed = 1, height = 240, accent = T.gold }) {
+  const lines = [];
+  const rows = 22;
+  for (let r = 0; r < rows; r++) {
+    let d = `M 0 ${40 + r * 14}`;
+    for (let x = 0; x <= 100; x += 4) {
+      const y =
+        40 + r * 14 +
+        Math.sin((x / 100) * Math.PI * 2 + seed * 1.7 + r * 0.32) * (18 - r * 0.5) +
+        Math.sin((x / 100) * Math.PI * 5 + seed * 0.6) * 5;
+      d += ` L ${x * 8} ${y}`;
+    }
+    lines.push(d);
+  }
+  return (
+    <div style={{ position: "relative", height, borderRadius: 14, overflow: "hidden", background: T.void, border: `1px solid ${T.ridge}` }}>
+      <svg viewBox="0 0 800 340" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+        {lines.map((d, i) => (
+          <path key={i} d={d} fill="none" stroke={accent} strokeWidth={i % 5 === 0 ? 1.1 : 0.55}
+                opacity={i % 5 === 0 ? 0.42 : 0.16} />
+        ))}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(120% 90% at 20% 0%, transparent 20%, ${T.void} 92%)` }} />
+    </div>
+  );
+}
+
+// Background image for a photographic service hero. If the file is missing it
+// shows the expected filename rather than failing silently to a dark panel —
+// otherwise there is nothing on screen telling you which asset to add.
+function HeroImage({ src }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="fs-hero-missing" style={{
+        position: "absolute", inset: 0, display: "flex",
+        alignItems: "center", justifyContent: "flex-end",
+        padding: "0 40px", pointerEvents: "none",
+      }}>
+        <div style={{
+          display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
+          padding: "26px 30px", borderRadius: 14,
+          border: `1px dashed ${T.ridgeHi}`, background: "rgba(17,21,30,.55)",
+          textAlign: "center",
+        }}>
+          <ImageIcon size={22} color={T.goldDim} />
+          <div className="fs-mono" style={{ fontSize: 11, letterSpacing: ".04em", color: T.gold }}>
+            {src ? src.split("/").pop() : "no image set"}
+          </div>
+          <div style={{ fontSize: 11.5, color: T.inkLow }}>
+            Drop it in <span className="fs-mono" style={{ color: T.inkMid }}>public/images/services/</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      onError={() => setFailed(true)}
+      style={{
+        position: "absolute", inset: 0, width: "100%", height: "100%",
+        objectFit: "cover", objectPosition: "center right",
+        filter: "saturate(.62) contrast(1.04)",
+      }}
+    />
+  );
+}
+
 /* ---- Service tile ----------------------------------------------------------
    A large photographic tile with the copy laid over it. At rest it shows the
    label, title, and blurb; on hover the block lifts and the detail list slides
