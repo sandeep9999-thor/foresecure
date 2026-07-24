@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Plane, CloudLightning, ShieldAlert, HeartPulse, ArrowRight,
+  ArrowRight,
   MapPin, Clock, CheckCircle2, Menu, X, Mail, Globe2, Lock,
   Newspaper, MoreHorizontal, ChevronRight, ChevronDown, RefreshCw,
   MapPinned, ExternalLink, Flag, Megaphone, Plus, Trash2, Radio, Layers,
@@ -34,25 +34,21 @@ const officeLocations = [
 
 const DOMAINS = [
   {
-    icon: Plane,
     title: "Travel risk",
     image: "/images/domains/travel-risk-domain.jpg",
     desc: "Itineraries sync from your travel provider at booking. Origin, transit, and destination are all watched — nobody goes dark between legs.",
   },
   {
-    icon: CloudLightning,
     title: "Weather & hazards",
     image: "/images/domains/weather-hazards.jpg",
     desc: "Storm, flood, wildfire, and seismic activity scored against your exact site footprint rather than a whole region.",
   },
   {
-    icon: ShieldAlert,
     title: "Unrest & security",
     image: "/images/domains/unrest-security.jpg",
     desc: "Protest movement, transit disruption, and security incidents ranked by proximity to your people and confirmed before dispatch.",
   },
   {
-    icon: HeartPulse,
     title: "Health advisories",
     image: "/images/domains/health-advisories.jpg",
     desc: "Outbreak surveillance and verified medical guidance for personnel deployed outside their home territory.",
@@ -573,126 +569,33 @@ function Eyebrow({ children, tone = "gold", live = false }) {
   );
 }
 
-/* Brand mark — a shield built from a stack of scan lines, so it reads as
-   "layered monitoring" rather than generic security-badge. */
-function ForeSecureMark({ size = 34 }) {
-  return (
-    <svg width={size} height={size * 1.14} viewBox="0 0 40 46" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="fsG" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={T.gold} />
-          <stop offset="100%" stopColor={T.goldDim} />
-        </linearGradient>
-        <clipPath id="fsClip">
-          <path d="M20 1.5 L37 8 V21.5 C37 32 29.5 40.5 20 44.5 C10.5 40.5 3 32 3 21.5 V8 Z" />
-        </clipPath>
-      </defs>
-      <path d="M20 1.5 L37 8 V21.5 C37 32 29.5 40.5 20 44.5 C10.5 40.5 3 32 3 21.5 V8 Z"
-            fill="none" stroke="url(#fsG)" strokeWidth="1.7" />
-      <g clipPath="url(#fsClip)">
-        {[10, 15, 20, 25, 30, 35].map((y, i) => (
-          <rect key={y} x="3" y={y} width="34" height="1.6"
-                fill={T.gold} opacity={0.16 + i * 0.055} />
-        ))}
-        <circle cx="20" cy="22" r="4.2" fill={T.red} />
-        <circle cx="20" cy="22" r="8" fill="none" stroke={T.red} strokeWidth="1" opacity="0.45" />
-      </g>
-    </svg>
-  );
-}
+/* The brand lockup is the supplied artwork, not a redrawing of it — the mark's
+   proportions do not survive being rebuilt as SVG paths at header size.
 
-function BrandLogo({ height = 30, onDark = true }) {
-  const ink = onDark ? T.ink : "#0B0E14";
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: height * 0.36 }}>
-      <ForeSecureMark size={height * 0.95} />
-      <div style={{ display: "flex", alignItems: "baseline", gap: ".1em" }}>
-        <span className="fs-display" style={{ fontSize: height * 0.72, fontWeight: 700, color: ink, letterSpacing: "-.02em", lineHeight: 1 }}>Fore</span>
-        <span className="fs-display" style={{ fontSize: height * 0.72, fontWeight: 700, color: T.gold, letterSpacing: "-.02em", lineHeight: 1 }}>Secure</span>
-      </div>
-    </div>
-  );
-}
-
-/* Procedural imagery: a layered topographic/contour field. Used as the visual
-   for service pages so every page has real art without stock photography. */
-function ContourArt({ seed = 1, height = 240, accent = T.gold }) {
-  const lines = [];
-  const rows = 22;
-  for (let r = 0; r < rows; r++) {
-    let d = `M 0 ${40 + r * 14}`;
-    for (let x = 0; x <= 100; x += 4) {
-      const y =
-        40 + r * 14 +
-        Math.sin((x / 100) * Math.PI * 2 + seed * 1.7 + r * 0.32) * (18 - r * 0.5) +
-        Math.sin((x / 100) * Math.PI * 5 + seed * 0.6) * 5;
-      d += ` L ${x * 8} ${y}`;
-    }
-    lines.push(d);
-  }
-  return (
-    <div style={{ position: "relative", height, borderRadius: 14, overflow: "hidden", background: T.void, border: `1px solid ${T.ridge}` }}>
-      <svg viewBox="0 0 800 340" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-        {lines.map((d, i) => (
-          <path key={i} d={d} fill="none" stroke={accent} strokeWidth={i % 5 === 0 ? 1.1 : 0.55}
-                opacity={i % 5 === 0 ? 0.42 : 0.16} />
-        ))}
-      </svg>
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(120% 90% at 20% 0%, transparent 20%, ${T.void} 92%)` }} />
-    </div>
-  );
-}
-
-
-
-
-// Background image for a photographic service hero. Fails silently to the
-// page background rather than showing a broken-image box behind the copy.
-function HeroImage({ src }) {
+   The file is the original logo pre-processed for this palette: its white
+   background made transparent, and its black strokes lifted to the page ink
+   colour so they survive on a near-black surface. The gold and the red
+   underline are untouched. */
+function BrandLogo({ height = 30 }) {
   const [failed, setFailed] = useState(false);
 
-  // Failing silently to a dark background looks intentional, which is the
-  // problem: there is then nothing on screen telling you which file is
-  // missing. Show the expected filename instead, low-contrast enough that it
-  // reads as scaffolding rather than content.
+  // If the asset is missing, fall back to type rather than showing nothing —
+  // a header with no brand at all is worse than a plain wordmark.
   if (failed) {
     return (
-      <div className="fs-hero-missing" style={{
-        position: "absolute", inset: 0, display: "flex",
-        alignItems: "center", justifyContent: "flex-end",
-        padding: "0 40px", pointerEvents: "none",
-      }}>
-        <div style={{
-          display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
-          padding: "26px 30px", borderRadius: 14,
-          border: `1px dashed ${T.ridgeHi}`, background: "rgba(17,21,30,.55)",
-          textAlign: "center",
-        }}>
-          <ImageIcon size={22} color={T.goldDim} />
-          <div className="fs-mono" style={{ fontSize: 11, letterSpacing: ".04em", color: T.gold }}>
-            {src.split("/").pop()}
-          </div>
-          <div style={{ fontSize: 11.5, color: T.inkLow }}>
-            Drop it in <span className="fs-mono" style={{ color: T.inkMid }}>public/images/services/</span>
-          </div>
-        </div>
+      <div style={{ display: "flex", alignItems: "baseline" }}>
+        <span className="fs-display" style={{ fontSize: height * 0.8, fontWeight: 700, color: T.ink, letterSpacing: "-.02em", lineHeight: 1 }}>Fore</span>
+        <span className="fs-display" style={{ fontSize: height * 0.8, fontWeight: 700, color: T.gold, letterSpacing: "-.02em", lineHeight: 1 }}>Secure</span>
       </div>
     );
   }
 
   return (
     <img
-      src={src}
-      alt=""
-      aria-hidden="true"
+      src="/images/brand/foresecure-logo.png"
+      alt="ForeSecure"
       onError={() => setFailed(true)}
-      style={{
-        position: "absolute", inset: 0, width: "100%", height: "100%",
-        objectFit: "cover", objectPosition: "center right",
-        // Pulls the photo toward the page's tonal range so it reads as part of
-        // the design rather than a picture pasted behind the text.
-        filter: "saturate(.62) contrast(1.04)",
-      }}
+      style={{ height: height * 1.5, width: "auto", display: "block" }}
     />
   );
 }
@@ -966,7 +869,7 @@ function Starfield() {
    scale — these sit four across rather than two.
    -------------------------------------------------------------------------- */
 function DomainTile({ domain }) {
-  const { icon: Icon, title, desc, image } = domain;
+  const { title, desc, image } = domain;
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const hasImage = image && !failed;
@@ -1000,7 +903,6 @@ function DomainTile({ domain }) {
       <div className="fs-dtile-scrim" />
 
       <div className="fs-dtile-body">
-        <div className="fs-dtile-icon"><Icon size={17} color={T.gold} /></div>
         <h3 className="fs-display fs-dtile-title">{title}</h3>
 
         <div className="fs-dtile-reveal">
@@ -2106,12 +2008,6 @@ export default function ForeSecure() {
         .fs-dtile-body {
           position: absolute; inset: auto 0 0 0; z-index: 2; padding: 22px 20px 22px;
         }
-        .fs-dtile-icon {
-          width: 38px; height: 38px; border-radius: 10px; margin-bottom: 14px;
-          background: rgba(212,169,71,.14); border: 1px solid ${T.goldDim};
-          display: flex; align-items: center; justify-content: center;
-          backdrop-filter: blur(4px);
-        }
         .fs-dtile-title {
           font-size: 17px; font-weight: 600; letter-spacing: -.01em;
           color: #fff; margin: 0; line-height: 1.25;
@@ -2422,7 +2318,7 @@ export default function ForeSecure() {
               }}
             >
               <MapPinned size={13} />
-              Live location alerts
+              Live dashboard
             </button>
           </nav>
 
@@ -2444,7 +2340,7 @@ export default function ForeSecure() {
             <button onClick={() => handleNavigate("Mass Communication")} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left" }}>Mass Communication</button>
             <button onClick={() => handleNavigate("SOPs / ERPs")} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left" }}>SOPs / ERPs</button>
             <button onClick={() => { setPage("alerts"); setSelectedAlert(null); setSelectedService(null); setMenuOpen(false); }} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left", color: T.red }}>Live alerts</button>
-            <button onClick={() => { setPage("livemap"); setSelectedAlert(null); setSelectedService(null); setMenuOpen(false); }} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left", color: T.gold }}>Live location alerts</button>
+            <button onClick={() => { setPage("livemap"); setSelectedAlert(null); setSelectedService(null); setMenuOpen(false); }} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left", color: T.gold }}>Live dashboard</button>
           </div>
         )}
       </header>
