@@ -76,14 +76,6 @@ const NAV_MENU = [
       { label: "Protective Services" },
       { label: "Physical Security & Access Control Solutions" },
       { label: "GSOC / Command Center Design" },
-      { label: "Environmental, Social & Governance" },
-      {
-        label: "Climate & Disaster Risk Resilience",
-        items: [
-          { label: "Climate Risk Assessment and Resilience" },
-          { label: "Disaster Risk Management" },
-        ],
-      },
     ],
   },
 ];
@@ -271,31 +263,6 @@ const SERVICE_CONTENT = {
     body: [
       "Executives, project teams, and traveling staff are exposed the moment they leave a secured building. Our protective services cover close protection, journey management, and advance work — route recces, local liaison, and contingency planning — for movement through higher-risk environments.",
       "Every deployment starts with understanding the specific reason for travel and the specific risks of the destination, rather than applying a one-size-fits-all security detail.",
-    ],
-  },
-  "Environmental, Social & Governance": {
-    category: "Consulting",
-    summary: "Making ESG measurable instead of aspirational.",
-    hero: "/images/services/environmental-social-and-governance.jpg",
-    body: [
-      "ESG commitments only mean something if they can be tracked, audited, and reported credibly. We help organizations build the assessment frameworks, data collection processes, and governance structures that turn sustainability goals into figures a board — and a regulator — can trust.",
-      "This spans environmental impact assessments, social risk reviews across supply chains, and governance audits aligned to the standards clients are actually held to.",
-    ],
-  },
-  "Climate Risk Assessment and Resilience": {
-    category: "Climate & Disaster Risk Resilience",
-    summary: "Understanding how a changing climate touches a specific site.",
-    hero: "/images/services/climate-risk-assessment-and-resilience.jpg",
-    body: [
-      "Flood maps, heat projections, and storm-frequency data mean little until they're translated into what they imply for a specific factory, port, or office campus. We assess physical climate risk at the site level and build resilience plans — engineering, insurance, and operational — around what the data actually shows for that location.",
-    ],
-  },
-  "Disaster Risk Management": {
-    category: "Climate & Disaster Risk Resilience",
-    summary: "Planning for the event no one wants to plan for.",
-    hero: "/images/services/disaster-risk-management.jpg",
-    body: [
-      "Earthquakes, cyclones, and industrial accidents don't wait for a convenient time. Our disaster risk management work builds the response plans, evacuation procedures, and recovery playbooks that let an organization act fast and coherently when the unexpected happens, rather than improvising under pressure.",
     ],
   },
   "Resourcing": {

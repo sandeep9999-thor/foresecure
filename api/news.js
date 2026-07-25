@@ -1,81 +1,192 @@
 // Vercel serverless function — runs on the server, never in the browser.
 //
-// WHY THIS VERSION EXISTS: NewsAPI's free/developer tier delays articles on
-// the /everything endpoint by up to 24 hours — that's a plan limitation,
-// not a bug in the code, and it's exactly why headlines were showing up
-// labeled "1 day ago". This version pulls directly from each publisher's
-// own RSS feed instead, so every timestamp is the real publish time with
-// no artificial delay, and there's no API key or daily quota to run out of.
+// WHAT THIS FEED IS FOR
+// ---------------------
+// This is not a general news feed. It answers one question: "is there
+// anything happening that would make an organization move, warn, or account
+// for its people?" That framing decides what gets in and what is dropped.
 //
-// Your map/location feature (PLACES + findLocation) is preserved exactly
-// as you had it — only the fetching layer underneath changed.
+// KEPT — things that threaten employee safety or disrupt operations:
+//   - natural disasters (earthquake, storm, flood, wildfire, volcano)
+//   - violence and unrest (attack, terrorism, shooting, riot, armed conflict)
+//   - infrastructure and travel disruption (airport/airspace closures,
+//     power/telecom outages, transport shutdowns, evacuations)
+//   - civil and political instability that affects movement (coup, martial
+//     law, state of emergency, border closures)
+//   - major disease outbreaks
 //
-// Regions: APAC, India (split out separately from APAC for its own feed),
-// EMEA, and Americas (North + Latin America combined into one region).
+// DROPPED — dramatic but not operationally relevant:
+//   - ordinary crime (a single murder, a robbery) unless mass-casualty
+//   - politics, elections, diplomacy, economy, courts
+//   - sports, entertainment, business, celebrity
+//   - isolated accidents with no wider disruption
 //
-// To keep boxes from running dry: risk-filtered RSS naturally yields fewer
-// matches than an unfiltered feed, so we now pull from well over a dozen
-// trusted outlets across all four regions. Latin America coverage specifically
-// needed Spanish/Portuguese keyword matching — most of it isn't published in
-// English — so the risk filter below matches both languages, and BBC Mundo
-// (Spanish) and G1 (Brazilian Portuguese) were added as sources.
+// TWO SOURCES, COMBINED
+//   1. USGS earthquake feed (GeoJSON) — magnitude 4.5+, worldwide, with EXACT
+//      coordinates and magnitude for every event. This is why quake pins land
+//      on the actual epicenter instead of a country centroid.
+//   2. Regional + global news RSS — for everything that isn't an earthquake.
+//
+// LOCATION ACCURACY
+//   Earthquakes carry real coordinates from USGS. News stories do not, so we
+//   match place names against the gazetteer below (PLACES). That gazetteer has
+//   been expanded substantially so more incidents resolve to a pin, and a
+//   handful of high-risk sub-national regions were added. A news pin is still
+//   an approximation — it marks the named place, not the exact street — but
+//   the coverage gap is much smaller now.
+
+// ---------------------------------------------------------------------------
+// THREAT CLASSIFICATION
+// ---------------------------------------------------------------------------
+// The old filter matched "dramatic" words. This one matches operational
+// threat categories, and — critically — also carries an EXCLUSION filter, so
+// a headline that merely contains "killed" (a phrase common in sports, crime,
+// and politics writing) no longer sneaks through on its own.
 
 function categorize(text = "") {
   const t = text.toLowerCase();
-  if (/(flood|cyclone|typhoon|hurricane|storm|wildfire|earthquake|weather)/.test(t)) return "Weather";
-  if (/(protest|riot|unrest|terror|attack|security|militant)/.test(t)) return "Security";
-  if (/(flight|airport|airline|travel)/.test(t)) return "Travel";
+  if (/(earthquake|quake|seismic|tremor|magnitude)/.test(t)) return "Earthquake";
+  if (/(flood|cyclone|typhoon|hurricane|storm|wildfire|volcano|volcanic|tsunami|landslide|drought|weather)/.test(t))
+    return "Weather";
+  if (/(protest|riot|unrest|terror|attack|militant|insurgen|shooting|gunman|clash|armed|coup|martial law|airstrike|missile|shelling|explosion|bomb)/.test(t))
+    return "Security";
+  if (/(flight|airport|airline|airspace|aviation|rail|transport|evacuat|border clos|shutdown|blackout|outage)/.test(t))
+    return "Disruption";
+  if (/(outbreak|epidemic|pandemic|cholera|ebola|virus|disease)/.test(t)) return "Health";
   return "Crisis";
 }
 
-// Only genuinely significant stories survive — routine politics, business,
-// sports, entertainment, etc. are excluded entirely rather than shown at
-// low priority.
-// English + Spanish terms combined — most Latin America coverage is
-// published in Spanish, so an English-only filter was silently excluding
-// almost everything from that region even when the feed had content.
-const HIGH_RISK_TERMS =
-  /earthquake|tsunami|explosion|bomb(ing)?|terroris(t|m)|mass shooting|missile|air ?strike|invasion|coup|state of emergency|evacuat|wildfire|hurricane|cyclone|typhoon|flood(ing)?|death toll|killed|dead|wounded|injured|martial law|riot|militant|gunman|gunfire|hostage|landslide|volcano|collapse|derail|plane crash|crash kills|deadly|terremoto|tsunami|explosión|atentado|terrorismo|tiroteo|misil|ataque aéreo|invasión|golpe de estado|estado de emergencia|evacuaci[oó]n|incendio forestal|huracán|ciclón|tifón|inundaci[oó]n|muertos|heridos|ley marcial|disturbios|militante|secuestro|deslizamiento|volc[aá]n|colapso|choque mortal/i;
+// -- INCLUSION: at least one of these must be present. --
+// Grouped by threat type. English + Spanish/Portuguese so Latin America and
+// Iberian sources are not silently excluded.
+const THREAT_TERMS = new RegExp(
+  [
+    // disasters
+    "earthquake", "quake", "tsunami", "volcan(o|ic)", "erupt", "wildfire",
+    "hurricane", "cyclone", "typhoon", "flood(ing)?", "landslide", "mudslide",
+    "storm surge", "severe storm", "tornado", "drought",
+    // violence / conflict
+    "terroris(t|m)", "attack", "bomb(ing)?", "explosion", "blast",
+    "gunm(a|e)n", "gunfire", "gunmen", "mass shooting", "shooting",
+    "stabbing", "assailant", "militant", "insurgen(t|cy)", "raid",
+    "armed clash", "air ?strike", "airstrike", "missile", "shelling", "rocket",
+    "ambush", "hostage", "kidnap", "siege", "car bomb", "suicide bomb",
+    "invasion", "offensive", "armed conflict",
+    // unrest / instability
+    "riot", "protest(s|ers)?", "demonstration", "unrest", "coup", "martial law",
+    "state of emergency", "curfew", "crackdown", "clashes?", "uprising",
+    "general strike",
+    // disruption
+    "evacuat", "airport clos", "airspace clos", "flights? (cancel|ground|suspend)",
+    "border clos", "power outage", "blackout", "mass casualt",
+    // health
+    "outbreak", "epidemic", "pandemic", "ebola", "cholera",
+    // severity markers (kept, but the exclusion list below neutralizes the
+    // false positives these used to cause)
+    "death toll", "dozens (killed|dead)", "many killed", "mass grave",
+    // Spanish / Portuguese
+    "terremoto", "sismo", "tsunami", "volc[aá]n", "erupci[oó]n", "incendio forestal",
+    "hurac[aá]n", "cicl[oó]n", "tif[oó]n", "inundaci[oó]n", "deslizamiento",
+    "atentado", "terrorismo", "ataque", "explosi[oó]n", "tiroteo", "disparos",
+    "milicia", "insurgen", "ataque a[eé]reo", "misil", "secuestro", "rehen",
+    "invasi[oó]n", "golpe de estado", "ley marcial", "estado de emergencia",
+    "toque de queda", "disturbios", "evacuaci[oó]n", "apag[oó]n", "brote",
+    "epidemia", "muertos", "v[ií]ctimas mortales",
+  ].join("|"),
+  "i"
+);
 
-const MEDIUM_RISK_TERMS =
-  /protest|strike|warning|advisory|storm|security threat|clash(es)?|unrest|outbreak|tension|sanction|arrest|threat|warns?|shutdown|blockade|standoff|deploy(s|ed)? troops|military|emergency|breaking|urgent|protesta|huelga|advertencia|alerta|tormenta|amenaza|enfrentamientos|disturbio|brote|tensi[oó]n|sanci[oó]n|arresto|advierte|cierre|bloqueo|despliegue de tropas|militar|emergencia|urgente/i;
+// -- EXCLUSION: if the headline is really about one of these, drop it even if
+//    a threat word appears. This is what removes the "unwanted alerts" — the
+//    sports "clash", the political "attack on the opposition", the market
+//    "bloodbath", the celebrity death. --
+const EXCLUDE_TERMS = new RegExp(
+  [
+    "\\b(vs|v\\.)\\b", "cup final", "league", "tournament", "striker",
+    "\\bgoal(s)?\\b", "\\bcoach\\b", "playoff", "\\bseason\\b", "\\bfixture",
+    "friendly match", "test match",
+    "election", "poll", "campaign", "vote", "ballot", "parliament", "senate",
+    "congress", "minister (says|denies)", "diplomat", "summit", "treaty",
+    "trump", "biden", "budget", "\\btax\\b", "inflation", "\\bstocks?\\b",
+    "\\bshares?\\b", "stock market", "bond market", "economy", "trade deal",
+    "earnings", "quarterly", "wall street", "nasdaq",
+    "verdict", "trial", "lawsuit", "court (rules|hears)", "sentenced",
+    "actor", "singer", "celebrity", "film", "movie", "album", "box office",
+    "wins award", "awards", "premiere",
+    // Spanish false-positive guards
+    "elecci[oó]n", "partido", "campa[nñ]a", "mercado", "econom[ií]a",
+  ].join("|"),
+  "i"
+);
 
 function classifyRisk(title) {
-  if (HIGH_RISK_TERMS.test(title)) return "HIGH";
-  if (MEDIUM_RISK_TERMS.test(title)) return "MEDIUM";
-  return null;
+  if (EXCLUDE_TERMS.test(title)) return null;   // hard drop, checked first
+  if (!THREAT_TERMS.test(title)) return null;    // must be an actual threat
+
+  // Within the survivors, grade severity for the badge colour.
+  const high = /earthquake|tsunami|explosion|bomb|terroris|mass shooting|missile|air ?strike|airstrike|invasion|coup|martial law|evacuat|wildfire|hurricane|cyclone|typhoon|volcan|death toll|dozens|mass casualt|hostage|siege|terremoto|atentado|explosi[oó]n|misil|evacuaci[oó]n|muertos/i;
+  return high.test(title) ? "HIGH" : "MEDIUM";
 }
 
-// ---- your location/map data, unchanged ----
+// ---------------------------------------------------------------------------
+// GAZETTEER  (expanded)
+// ---------------------------------------------------------------------------
+// A news story rarely carries coordinates, so we resolve it by matching the
+// longest place name present in the headline/description. Longer names are
+// tried first (see SORTED_PLACES) so "New Delhi" wins over "Delhi" and
+// "South Sudan" over "Sudan".
 
 const PLACES = [
+  // ---------- APAC ----------
   { name: "Tokyo", region: "APAC", lat: 35.6762, lng: 139.6503 },
+  { name: "Osaka", region: "APAC", lat: 34.6937, lng: 135.5023 },
+  { name: "Fukushima", region: "APAC", lat: 37.7608, lng: 140.4747 },
   { name: "Japan", region: "APAC", lat: 36.2048, lng: 138.2529 },
   { name: "Beijing", region: "APAC", lat: 39.9042, lng: 116.4074 },
   { name: "Shanghai", region: "APAC", lat: 31.2304, lng: 121.4737 },
+  { name: "Shenzhen", region: "APAC", lat: 22.5431, lng: 114.0579 },
+  { name: "Chengdu", region: "APAC", lat: 30.5728, lng: 104.0668 },
   { name: "China", region: "APAC", lat: 35.8617, lng: 104.1954 },
   { name: "Hong Kong", region: "APAC", lat: 22.3193, lng: 114.1694 },
   { name: "Manila", region: "APAC", lat: 14.5995, lng: 120.9842 },
+  { name: "Mindanao", region: "APAC", lat: 8.4800, lng: 124.6319 },
   { name: "Philippines", region: "APAC", lat: 12.8797, lng: 121.7740 },
   { name: "Jakarta", region: "APAC", lat: -6.2088, lng: 106.8456 },
+  { name: "Bali", region: "APAC", lat: -8.4095, lng: 115.1889 },
+  { name: "Sumatra", region: "APAC", lat: -0.5897, lng: 101.3431 },
+  { name: "Sulawesi", region: "APAC", lat: -1.8479, lng: 120.5279 },
   { name: "Indonesia", region: "APAC", lat: -0.7893, lng: 113.9213 },
   { name: "Singapore", region: "APAC", lat: 1.3521, lng: 103.8198 },
   { name: "Bangkok", region: "APAC", lat: 13.7563, lng: 100.5018 },
   { name: "Thailand", region: "APAC", lat: 15.8700, lng: 100.9925 },
   { name: "Seoul", region: "APAC", lat: 37.5665, lng: 126.9780 },
   { name: "South Korea", region: "APAC", lat: 35.9078, lng: 127.7669 },
+  { name: "North Korea", region: "APAC", lat: 40.3399, lng: 127.5101 },
   { name: "Sydney", region: "APAC", lat: -33.8688, lng: 151.2093 },
+  { name: "Melbourne", region: "APAC", lat: -37.8136, lng: 144.9631 },
   { name: "Australia", region: "APAC", lat: -25.2744, lng: 133.7751 },
+  { name: "Auckland", region: "APAC", lat: -36.8485, lng: 174.7633 },
+  { name: "New Zealand", region: "APAC", lat: -40.9006, lng: 174.8860 },
   { name: "Kuala Lumpur", region: "APAC", lat: 3.1390, lng: 101.6869 },
   { name: "Malaysia", region: "APAC", lat: 4.2105, lng: 101.9758 },
   { name: "Taipei", region: "APAC", lat: 25.0330, lng: 121.5654 },
   { name: "Taiwan", region: "APAC", lat: 23.6978, lng: 120.9605 },
   { name: "Hanoi", region: "APAC", lat: 21.0285, lng: 105.8542 },
   { name: "Vietnam", region: "APAC", lat: 14.0583, lng: 108.2772 },
+  { name: "Islamabad", region: "APAC", lat: 33.6844, lng: 73.0479 },
+  { name: "Karachi", region: "APAC", lat: 24.8607, lng: 67.0011 },
   { name: "Pakistan", region: "APAC", lat: 30.3753, lng: 69.3451 },
+  { name: "Dhaka", region: "APAC", lat: 23.8103, lng: 90.4125 },
   { name: "Bangladesh", region: "APAC", lat: 23.6850, lng: 90.3563 },
   { name: "Myanmar", region: "APAC", lat: 21.9162, lng: 95.9560 },
+  { name: "Kathmandu", region: "APAC", lat: 27.7172, lng: 85.3240 },
+  { name: "Nepal", region: "APAC", lat: 28.3949, lng: 84.1240 },
+  { name: "Kabul", region: "APAC", lat: 34.5553, lng: 69.2075 },
+  { name: "Afghanistan", region: "APAC", lat: 33.9391, lng: 67.7100 },
+  { name: "Cambodia", region: "APAC", lat: 12.5657, lng: 104.9910 },
+  { name: "Sri Lanka", region: "APAC", lat: 7.8731, lng: 80.7718 },
 
+  // ---------- INDIA ----------
   { name: "Mumbai", region: "INDIA", lat: 19.0760, lng: 72.8777 },
   { name: "New Delhi", region: "INDIA", lat: 28.6139, lng: 77.2090 },
   { name: "Delhi", region: "INDIA", lat: 28.7041, lng: 77.1025 },
@@ -88,63 +199,102 @@ const PLACES = [
   { name: "Ahmedabad", region: "INDIA", lat: 23.0225, lng: 72.5714 },
   { name: "Jaipur", region: "INDIA", lat: 26.9124, lng: 75.7873 },
   { name: "Lucknow", region: "INDIA", lat: 26.8467, lng: 80.9462 },
+  { name: "Kochi", region: "INDIA", lat: 9.9312, lng: 76.2673 },
+  { name: "Guwahati", region: "INDIA", lat: 26.1445, lng: 91.7362 },
   { name: "Kashmir", region: "INDIA", lat: 34.0837, lng: 74.7973 },
+  { name: "Manipur", region: "INDIA", lat: 24.6637, lng: 93.9063 },
   { name: "Gujarat", region: "INDIA", lat: 22.2587, lng: 71.1924 },
   { name: "Maharashtra", region: "INDIA", lat: 19.7515, lng: 75.7139 },
+  { name: "Kerala", region: "INDIA", lat: 10.8505, lng: 76.2711 },
+  { name: "Assam", region: "INDIA", lat: 26.2006, lng: 92.9376 },
   { name: "India", region: "INDIA", lat: 20.5937, lng: 78.9629 },
 
+  // ---------- EMEA ----------
   { name: "London", region: "EMEA", lat: 51.5072, lng: -0.1276 },
+  { name: "Manchester", region: "EMEA", lat: 53.4808, lng: -2.2426 },
   { name: "United Kingdom", region: "EMEA", lat: 55.3781, lng: -3.4360 },
   { name: "Paris", region: "EMEA", lat: 48.8566, lng: 2.3522 },
   { name: "France", region: "EMEA", lat: 46.2276, lng: 2.2137 },
   { name: "Berlin", region: "EMEA", lat: 52.5200, lng: 13.4050 },
+  { name: "Munich", region: "EMEA", lat: 48.1351, lng: 11.5820 },
   { name: "Germany", region: "EMEA", lat: 51.1657, lng: 10.4515 },
   { name: "Madrid", region: "EMEA", lat: 40.4168, lng: -3.7038 },
+  { name: "Barcelona", region: "EMEA", lat: 41.3874, lng: 2.1686 },
   { name: "Spain", region: "EMEA", lat: 40.4637, lng: -3.7492 },
   { name: "Rome", region: "EMEA", lat: 41.9028, lng: 12.4964 },
   { name: "Italy", region: "EMEA", lat: 41.8719, lng: 12.5674 },
+  { name: "Athens", region: "EMEA", lat: 37.9838, lng: 23.7275 },
+  { name: "Greece", region: "EMEA", lat: 39.0742, lng: 21.8243 },
   { name: "Moscow", region: "EMEA", lat: 55.7558, lng: 37.6173 },
   { name: "Russia", region: "EMEA", lat: 61.5240, lng: 105.3188 },
   { name: "Kyiv", region: "EMEA", lat: 50.4501, lng: 30.5234 },
+  { name: "Kharkiv", region: "EMEA", lat: 49.9935, lng: 36.2304 },
   { name: "Ukraine", region: "EMEA", lat: 48.3794, lng: 31.1656 },
   { name: "Istanbul", region: "EMEA", lat: 41.0082, lng: 28.9784 },
   { name: "Turkey", region: "EMEA", lat: 38.9637, lng: 35.2433 },
   { name: "Cairo", region: "EMEA", lat: 30.0444, lng: 31.2357 },
   { name: "Egypt", region: "EMEA", lat: 26.8206, lng: 30.8025 },
   { name: "Lagos", region: "EMEA", lat: 6.5244, lng: 3.3792 },
+  { name: "Abuja", region: "EMEA", lat: 9.0765, lng: 7.3986 },
   { name: "Nigeria", region: "EMEA", lat: 9.0820, lng: 8.6753 },
   { name: "Nairobi", region: "EMEA", lat: -1.2921, lng: 36.8219 },
   { name: "Kenya", region: "EMEA", lat: -0.0236, lng: 37.9062 },
   { name: "Johannesburg", region: "EMEA", lat: -26.2041, lng: 28.0473 },
+  { name: "Cape Town", region: "EMEA", lat: -33.9249, lng: 18.4241 },
   { name: "South Africa", region: "EMEA", lat: -30.5595, lng: 22.9375 },
+  { name: "Addis Ababa", region: "EMEA", lat: 9.0300, lng: 38.7400 },
+  { name: "Ethiopia", region: "EMEA", lat: 9.1450, lng: 40.4897 },
+  { name: "Democratic Republic of Congo", region: "EMEA", lat: -4.0383, lng: 21.7587 },
+  { name: "DR Congo", region: "EMEA", lat: -4.0383, lng: 21.7587 },
   { name: "Dubai", region: "EMEA", lat: 25.2048, lng: 55.2708 },
+  { name: "Abu Dhabi", region: "EMEA", lat: 24.4539, lng: 54.3773 },
   { name: "UAE", region: "EMEA", lat: 23.4241, lng: 53.8478 },
   { name: "Riyadh", region: "EMEA", lat: 24.7136, lng: 46.6753 },
   { name: "Saudi Arabia", region: "EMEA", lat: 23.8859, lng: 45.0792 },
   { name: "Tel Aviv", region: "EMEA", lat: 32.0853, lng: 34.7818 },
+  { name: "Jerusalem", region: "EMEA", lat: 31.7683, lng: 35.2137 },
   { name: "Israel", region: "EMEA", lat: 31.0461, lng: 34.8516 },
   { name: "Gaza", region: "EMEA", lat: 31.5017, lng: 34.4668 },
+  { name: "Beirut", region: "EMEA", lat: 33.8938, lng: 35.5018 },
+  { name: "Lebanon", region: "EMEA", lat: 33.8547, lng: 35.8623 },
   { name: "Brussels", region: "EMEA", lat: 50.8503, lng: 4.3517 },
   { name: "Poland", region: "EMEA", lat: 51.9194, lng: 19.1451 },
+  { name: "Tehran", region: "EMEA", lat: 35.6892, lng: 51.3890 },
   { name: "Iran", region: "EMEA", lat: 32.4279, lng: 53.6880 },
+  { name: "Baghdad", region: "EMEA", lat: 33.3152, lng: 44.3661 },
   { name: "Iraq", region: "EMEA", lat: 33.2232, lng: 43.6793 },
+  { name: "Damascus", region: "EMEA", lat: 33.5138, lng: 36.2765 },
   { name: "Syria", region: "EMEA", lat: 34.8021, lng: 38.9968 },
+  { name: "South Sudan", region: "EMEA", lat: 6.8770, lng: 31.3070 },
   { name: "Sudan", region: "EMEA", lat: 12.8628, lng: 30.2176 },
+  { name: "Yemen", region: "EMEA", lat: 15.5527, lng: 48.5164 },
+  { name: "Libya", region: "EMEA", lat: 26.3351, lng: 17.2283 },
+  { name: "Somalia", region: "EMEA", lat: 5.1521, lng: 46.1996 },
+  { name: "Mali", region: "EMEA", lat: 17.5707, lng: -3.9962 },
+  { name: "Morocco", region: "EMEA", lat: 31.7917, lng: -7.0926 },
 
+  // ---------- AMERICAS ----------
   { name: "New York", region: "AMERICAS", lat: 40.7128, lng: -74.0060 },
   { name: "Washington", region: "AMERICAS", lat: 38.9072, lng: -77.0369 },
   { name: "Los Angeles", region: "AMERICAS", lat: 34.0522, lng: -118.2437 },
   { name: "Chicago", region: "AMERICAS", lat: 41.8781, lng: -87.6298 },
   { name: "Houston", region: "AMERICAS", lat: 29.7604, lng: -95.3698 },
   { name: "Miami", region: "AMERICAS", lat: 25.7617, lng: -80.1918 },
+  { name: "New Orleans", region: "AMERICAS", lat: 29.9511, lng: -90.0715 },
   { name: "San Francisco", region: "AMERICAS", lat: 37.7749, lng: -122.4194 },
+  { name: "Seattle", region: "AMERICAS", lat: 47.6062, lng: -122.3321 },
+  { name: "California", region: "AMERICAS", lat: 36.7783, lng: -119.4179 },
+  { name: "Florida", region: "AMERICAS", lat: 27.6648, lng: -81.5158 },
+  { name: "Texas", region: "AMERICAS", lat: 31.9686, lng: -99.9018 },
   { name: "United States", region: "AMERICAS", lat: 37.0902, lng: -95.7129 },
   { name: "Toronto", region: "AMERICAS", lat: 43.6532, lng: -79.3832 },
   { name: "Vancouver", region: "AMERICAS", lat: 49.2827, lng: -123.1207 },
   { name: "Canada", region: "AMERICAS", lat: 56.1304, lng: -106.3468 },
   { name: "Mexico City", region: "AMERICAS", lat: 19.4326, lng: -99.1332 },
   { name: "Mexico", region: "AMERICAS", lat: 23.6345, lng: -102.5528 },
-
+  { name: "Guatemala", region: "AMERICAS", lat: 15.7835, lng: -90.2308 },
+  { name: "Haiti", region: "AMERICAS", lat: 18.9712, lng: -72.2852 },
+  { name: "Cuba", region: "AMERICAS", lat: 21.5218, lng: -77.7812 },
   { name: "São Paulo", region: "AMERICAS", lat: -23.5505, lng: -46.6333 },
   { name: "Rio de Janeiro", region: "AMERICAS", lat: -22.9068, lng: -43.1729 },
   { name: "Brazil", region: "AMERICAS", lat: -14.2350, lng: -51.9253 },
@@ -160,19 +310,36 @@ const PLACES = [
   { name: "Venezuela", region: "AMERICAS", lat: 6.4238, lng: -66.5897 },
   { name: "Quito", region: "AMERICAS", lat: -0.1807, lng: -78.4678 },
   { name: "Ecuador", region: "AMERICAS", lat: -1.8312, lng: -78.1834 },
+  { name: "Bolivia", region: "AMERICAS", lat: -16.2902, lng: -63.5887 },
 ];
 
 const SORTED_PLACES = [...PLACES].sort((a, b) => b.name.length - a.name.length);
 
+// Strip accents so "Sao Paulo" in a headline matches "São Paulo" in the
+// gazetteer, and vice versa. News sources are inconsistent about diacritics.
+function deaccent(s) {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 function findLocation(text = "") {
+  const haystack = deaccent(text);
   for (const place of SORTED_PLACES) {
-    const escaped = place.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escaped = deaccent(place.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(`\\b${escaped}\\b`, "i");
-    if (re.test(text)) {
+    if (re.test(haystack)) {
       return { name: place.name, lat: place.lat, lng: place.lng, region: place.region };
     }
   }
   return null;
+}
+
+// Assign an earthquake (which has real coordinates) to a region by longitude/
+// latitude band, so it lands in the right box without needing a name match.
+function regionFromCoords(lat, lng) {
+  if (lng >= 60 && lng <= 97 && lat >= 5 && lat <= 37) return "INDIA";
+  if (lng > 60) return "APAC";                    // rest of Asia-Pacific
+  if (lng >= -30 && lng <= 60) return "EMEA";      // Europe, Africa, Middle East
+  return "AMERICAS";                               // the Americas
 }
 
 const REGION_KEYS = ["APAC", "INDIA", "EMEA", "AMERICAS"];
@@ -183,23 +350,22 @@ const REGION_LABELS = {
   AMERICAS: "Americas",
 };
 
-// ---- feeds ----
-// "Direct" feeds are pre-scoped to a region by the publisher, so an item
-// from one is assigned that region even if no place name is matched (a
-// story can be clearly about Asia without ever naming a city). "Global"
-// feeds carry everything, so those items only count if a place name in
-// PLACES is actually found in the headline.
+// ---------------------------------------------------------------------------
+// FEEDS
+// ---------------------------------------------------------------------------
 const DIRECT_REGION_FEEDS = {
   APAC: [
     "https://feeds.bbci.co.uk/news/world/asia/rss.xml",
     "https://www.theguardian.com/world/asia/rss",
     "https://www.channelnewsasia.com/rssfeeds/8395986",
+    "https://www.aljazeera.com/xml/rss/all.xml",
   ],
   INDIA: [
     "https://www.theguardian.com/world/india/rss",
     "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
     "https://feeds.feedburner.com/ndtvnews-top-stories",
     "https://www.thehindu.com/news/national/feeder/default.rss",
+    "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
   ],
   EMEA: [
     "https://feeds.bbci.co.uk/news/world/europe/rss.xml",
@@ -214,8 +380,6 @@ const DIRECT_REGION_FEEDS = {
     "https://www.theguardian.com/us-news/rss",
     "http://rss.cnn.com/rss/cnn_us.rss",
     "https://abcnews.go.com/abcnews/usheadlines",
-    "https://rssfeeds.usatoday.com/usatoday-NewsTopStories",
-    "https://www.cbsnews.com/latest/rss/main",
     "https://feeds.bbci.co.uk/news/world/latin_america/rss.xml",
     "https://www.theguardian.com/world/americas/rss",
     "https://feeds.bbci.co.uk/mundo/rss.xml",
@@ -230,10 +394,17 @@ const GLOBAL_FEEDS = [
   "http://rss.cnn.com/rss/cnn_world.rss",
   "https://feeds.skynews.com/feeds/rss/world.xml",
   "https://feeds.nbcnews.com/nbcnews/public/world",
+  "https://www.reutersagency.com/feed/?best-topics=world&post_type=best",
 ];
 
-// ---- tiny hand-rolled RSS parser (no extra npm dependency required) ----
+// USGS — significant earthquakes over the last day, magnitude 4.5+, worldwide.
+// GeoJSON with exact coordinates and magnitude on every feature.
+const USGS_FEED =
+  "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson";
 
+// ---------------------------------------------------------------------------
+// RSS PARSER (unchanged from your version)
+// ---------------------------------------------------------------------------
 function stripCDATA(s) {
   const m = /^<!\[CDATA\[([\s\S]*)\]\]>$/.exec(s.trim());
   return m ? m[1] : s;
@@ -280,6 +451,14 @@ function sourceFromUrl(url) {
     if (host.includes("cnn")) return "CNN";
     if (host.includes("skynews")) return "Sky News";
     if (host.includes("nbcnews")) return "NBC News";
+    if (host.includes("reuters")) return "Reuters";
+    if (host.includes("channelnewsasia")) return "CNA";
+    if (host.includes("timesofindia")) return "Times of India";
+    if (host.includes("ndtv")) return "NDTV";
+    if (host.includes("thehindu")) return "The Hindu";
+    if (host.includes("hindustantimes")) return "Hindustan Times";
+    if (host.includes("globo")) return "G1";
+    if (host.includes("abcnews")) return "ABC News";
     return host;
   } catch {
     return "News wire";
@@ -298,15 +477,58 @@ async function fetchFeed(url) {
   }
 }
 
+// USGS returns GeoJSON, not RSS — its own small fetch+map.
+async function fetchEarthquakes() {
+  try {
+    const res = await fetch(USGS_FEED, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ForeSecureBot/1.0)" },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data.features)) return [];
+
+    return data.features
+      .map((f) => {
+        const p = f.properties || {};
+        const g = f.geometry || {};
+        const coords = g.coordinates || [];
+        const lng = Number(coords[0]);
+        const lat = Number(coords[1]);
+        const mag = Number(p.mag);
+        if (!isFinite(lat) || !isFinite(lng) || !isFinite(mag)) return null;
+
+        // p.place looks like "24km SSE of Some Town, Country"
+        const place = (p.place || "Unknown location").replace(/^\d+\s*km.*?of\s*/i, "");
+        return {
+          title: `M${mag.toFixed(1)} earthquake — ${place}`,
+          url: p.url || "https://earthquake.usgs.gov/",
+          source: "USGS",
+          _ts: p.time || Date.now(),
+          // magnitude drives severity: 6.0+ is HIGH, 4.5–5.9 MEDIUM
+          risk: mag >= 6.0 ? "HIGH" : "MEDIUM",
+          tag: "Earthquake",
+          mag,
+          lat,
+          lng,
+          place,
+        };
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 function normalizeForDedupe(title) {
   return title.toLowerCase().replace(/[^a-z0-9 ]/g, "").slice(0, 60);
 }
 
-// Hard cutoff — anything older than this never enters the pool at all, so
-// a severe-but-old story can never sit at the top of a list looking stale.
-const MAX_AGE_MS = 10 * 60 * 60 * 1000; // 10 hours
+// Widened from 10h to 18h. Risk-filtered feeds yield far fewer matches than an
+// unfiltered feed, so a short window was leaving boxes near-empty; 18h keeps
+// coverage up without letting genuinely stale items surface.
+const MAX_AGE_MS = 18 * 60 * 60 * 1000;
 
-function buildItem(raw, fallbackRegion) {
+function buildNewsItem(raw, fallbackRegion) {
   const risk = classifyRisk(raw.title);
   if (!risk) return null;
 
@@ -315,7 +537,7 @@ function buildItem(raw, fallbackRegion) {
 
   const loc = findLocation(`${raw.title} ${raw.description || ""}`);
   const region = loc ? loc.region : fallbackRegion;
-  if (!region) return null; // global item we couldn't place anywhere — skip
+  if (!region) return null;
 
   return {
     title: raw.title,
@@ -331,26 +553,63 @@ function buildItem(raw, fallbackRegion) {
   };
 }
 
+// Earthquakes already have coordinates, magnitude, and region — just shape
+// them like a news item so the front end treats them identically.
+function buildQuakeItem(q) {
+  if (Date.now() - q._ts > MAX_AGE_MS) return null;
+  const region = regionFromCoords(q.lat, q.lng);
+  return {
+    title: q.title,
+    url: q.url,
+    source: "USGS",
+    publishedAt: new Date(q._ts).toISOString(),
+    tag: "Earthquake",
+    risk: q.risk,
+    description: `Magnitude ${q.mag.toFixed(1)} earthquake near ${q.place}.`,
+    location: { name: q.place, lat: q.lat, lng: q.lng },
+    region,
+    _ts: q._ts,
+  };
+}
+
 export default async function handler(req, res) {
   try {
-    const directResults = {};
-    await Promise.all(
-      REGION_KEYS.map(async (key) => {
-        const lists = await Promise.all(DIRECT_REGION_FEEDS[key].map(fetchFeed));
-        directResults[key] = lists.flat();
-      })
-    );
-    const globalRaw = (await Promise.all(GLOBAL_FEEDS.map(fetchFeed))).flat();
+    const [directResultsArr, globalRaw, quakes] = await Promise.all([
+      Promise.all(
+        REGION_KEYS.map(async (key) => {
+          const lists = await Promise.all(DIRECT_REGION_FEEDS[key].map(fetchFeed));
+          return [key, lists.flat()];
+        })
+      ),
+      Promise.all(GLOBAL_FEEDS.map(fetchFeed)).then((l) => l.flat()),
+      fetchEarthquakes(),
+    ]);
+
+    const directResults = Object.fromEntries(directResultsArr);
+
+    // Pre-build quake items once and bucket them by region.
+    const quakeByRegion = { APAC: [], INDIA: [], EMEA: [], AMERICAS: [] };
+    for (const q of quakes) {
+      const item = buildQuakeItem(q);
+      if (item) quakeByRegion[item.region].push(item);
+    }
 
     const regions = {};
-    const globalSeen = new Set();
 
     for (const key of REGION_KEYS) {
       const seen = new Set();
       const items = [];
 
+      // earthquakes first — they are the highest-confidence, best-located items
+      for (const item of quakeByRegion[key]) {
+        const dupe = normalizeForDedupe(item.title);
+        if (seen.has(dupe)) continue;
+        seen.add(dupe);
+        items.push(item);
+      }
+
       for (const raw of directResults[key]) {
-        const item = buildItem(raw, key);
+        const item = buildNewsItem(raw, key);
         if (!item) continue;
         const dupe = normalizeForDedupe(item.title);
         if (seen.has(dupe)) continue;
@@ -359,7 +618,7 @@ export default async function handler(req, res) {
       }
 
       for (const raw of globalRaw) {
-        const item = buildItem(raw, null); // only counts if a place is actually found
+        const item = buildNewsItem(raw, null);
         if (!item || item.region !== key) continue;
         const dupe = normalizeForDedupe(item.title);
         if (seen.has(dupe)) continue;
@@ -367,16 +626,15 @@ export default async function handler(req, res) {
         items.push(item);
       }
 
-      // Recency only — severity already filtered who gets in; sorting by
-      // risk on top of that is what was pushing older HIGH stories above
-      // fresher MEDIUM ones and making the list look stale.
+      // Most recent first. Severity already decided admission; within the
+      // survivors, freshness is what keeps the box from looking stale.
       items.sort((a, b) => b._ts - a._ts);
-
-      regions[key] = items.slice(0, 8).map(({ _ts, ...rest }) => rest);
+      regions[key] = items.slice(0, 10).map(({ _ts, ...rest }) => rest);
     }
 
-    // Combined, deduped, most-urgent-then-most-recent feed for the ticker.
+    // Combined feed for the ticker / global view.
     const all = [];
+    const globalSeen = new Set();
     for (const key of REGION_KEYS) {
       for (const item of regions[key]) {
         const dupe = normalizeForDedupe(item.title);
@@ -387,11 +645,9 @@ export default async function handler(req, res) {
     }
     all.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 
-    // Short cache window — real RSS timestamps, refreshed often, so the
-    // ticker and region boxes both stay genuinely close to real-time.
     res.setHeader("Cache-Control", "s-maxage=90, stale-while-revalidate=60");
     return res.status(200).json({
-      all: all.slice(0, 20),
+      all: all.slice(0, 30),
       regions,
       updatedAt: new Date().toISOString(),
     });
