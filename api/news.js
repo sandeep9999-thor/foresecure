@@ -1,5 +1,7 @@
 // Vercel serverless function — runs on the server, never in the browser.
 //
+import { saveEvents } from "../lib/persist.js";
+
 // WHAT THIS FEED IS FOR
 // ---------------------
 // This is not a general news feed. It answers one question: "is there
@@ -646,11 +648,23 @@ export default async function handler(req, res) {
     all.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 
     res.setHeader("Cache-Control", "s-maxage=90, stale-while-revalidate=60");
-    return res.status(200).json({
+    res.status(200).json({
       all: all.slice(0, 30),
       regions,
       updatedAt: new Date().toISOString(),
     });
+
+    // Persisted AFTER the response is sent, so a slow or briefly-unreachable
+    // database can never add latency to the page people are looking at. This
+    // is what api/history.js later reads from — the live feed above never
+    // reads it back, so a persistence failure here degrades history, not the
+    // live view.
+    try {
+      const { saved, failed } = await saveEvents(all);
+      if (failed > 0) console.error(`saveEvents: ${failed} of ${all.length} items failed to persist`);
+    } catch (err) {
+      console.error("saveEvents: batch failed entirely —", err.message);
+    }
   } catch (err) {
     return res.status(500).json({ error: "Could not reach the news providers." });
   }
