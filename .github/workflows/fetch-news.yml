@@ -1,0 +1,15 @@
+name: Fetch news on a schedule
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/news
+        run: |
+          curl -sf --max-time 30 "https://foresecure.vercel.app/api/news" > /dev/null
+          echo "Fetched at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
