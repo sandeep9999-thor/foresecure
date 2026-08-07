@@ -1579,7 +1579,7 @@ export default function ForeSecure() {
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsUpdatedAt, setNewsUpdatedAt] = useState(null);
   const [locationModal, setLocationModal] = useState(null);
-  const [page, setPage] = useState("home"); // home | alerts | livemap | service | briefing | leads
+  const [page, setPage] = useState("home"); // home | alerts | livemap | service | briefing | leads | history
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertRegionFilter, setAlertRegionFilter] = useState("ALL");
   const [specialAdvisories, setSpecialAdvisories] = useState([]);
@@ -1605,6 +1605,19 @@ export default function ForeSecure() {
   const [leadsItems, setLeadsItems] = useState(null);
   const [leadsLoading, setLeadsLoading] = useState(false);
   const [leadsError, setLeadsError] = useState(null);
+
+  // Event history: reads the 3-month store built up by /api/news over time,
+  // distinct from the live feed above (which only ever shows the current
+  // window). Filters mirror the query params /api/history accepts.
+  const [historyItems, setHistoryItems] = useState(null);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyFilters, setHistoryFilters] = useState({
+    from: "", to: "", region: "", risk: "", tag: "", q: "",
+  });
+  const HISTORY_LIMIT = 50;
   const [selectedService, setSelectedService] = useState(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -1759,6 +1772,48 @@ export default function ForeSecure() {
       .then((d) => setLeadsItems(Array.isArray(d.items) ? d.items : []))
       .catch((err) => setLeadsError(err.message))
       .finally(() => setLeadsLoading(false));
+  }
+
+  function fetchHistory(offsetOverride) {
+    const offset = offsetOverride ?? historyOffset;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    const params = new URLSearchParams({ limit: HISTORY_LIMIT, offset });
+    if (historyFilters.from) params.set("from", historyFilters.from);
+    // A bare date like "2026-08-04" parses as that day's midnight — the very
+    // start of it — so an end-date filter would silently exclude everything
+    // that happened later on the day someone actually meant to include.
+    // Pushing it to 23:59:59 makes the picked day fully inclusive.
+    if (historyFilters.to) params.set("to", `${historyFilters.to}T23:59:59`);
+    if (historyFilters.region) params.set("region", historyFilters.region);
+    if (historyFilters.risk) params.set("risk", historyFilters.risk);
+    if (historyFilters.tag) params.set("tag", historyFilters.tag);
+    if (historyFilters.q) params.set("q", historyFilters.q);
+
+    fetch(`/api/history?${params.toString()}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          const b = await res.json().catch(() => ({}));
+          throw new Error(b.error || "Could not load event history.");
+        }
+        return res.json();
+      })
+      .then((d) => {
+        setHistoryItems(Array.isArray(d.events) ? d.events : []);
+        setHistoryTotal(d.total || 0);
+        setHistoryOffset(offset);
+      })
+      .catch((err) => setHistoryError(err.message))
+      .finally(() => setHistoryLoading(false));
+  }
+
+  function formatHistoryDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString(undefined, {
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
   }
 
   const REGION_ORDER = ["APAC", "INDIA", "EMEA", "AMERICAS"];
@@ -1961,6 +2016,58 @@ export default function ForeSecure() {
         }
         .fs-seg--on { background: ${T.gold}; color: #14100A; border-color: ${T.gold}; }
         .fs-error { font-size: 13px; color: ${T.red}; }
+
+        /* ---- event history table ---- */
+        /* Two rows rather than one loose flex-wrap line: From/To/Region/Risk/
+           Category are structured filters and read as a group when they share
+           equal-width columns; Search and Apply are the free-text/action pair
+           and sit below at their own width. Six differently-shaped controls
+           jammed into one row was what made the original look cluttered. */
+        .fs-history-filters {
+          display: flex; flex-direction: column; gap: 16px;
+          margin-top: 26px; padding: 20px 22px; border-radius: 14px;
+          background: ${T.panel}; border: 1px solid ${T.ridge};
+        }
+        .fs-history-filters-row1 {
+          display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 14px;
+        }
+        .fs-history-filters-row2 {
+          display: flex; gap: 14px; align-items: flex-end;
+        }
+        .fs-history-filters-row2 .fs-field { flex: 1; }
+        .fs-history-filters-row2 button[type="submit"] { flex-shrink: 0; }
+        @media (max-width: 900px) {
+          .fs-history-filters-row1 { grid-template-columns: repeat(3, 1fr); }
+        }
+        @media (max-width: 600px) {
+          .fs-history-filters-row1 { grid-template-columns: repeat(2, 1fr); }
+          .fs-history-filters-row2 { flex-direction: column; align-items: stretch; }
+        }
+        .fs-history-table-wrap {
+          overflow-x: auto; border-radius: 12px; border: 1px solid ${T.ridge};
+          -webkit-overflow-scrolling: touch;
+        }
+        .fs-history-table {
+          width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 900px;
+        }
+        .fs-history-table thead th {
+          text-align: left; padding: 12px 16px; font-size: 10.5px; font-weight: 600;
+          letter-spacing: .08em; text-transform: uppercase; color: ${T.inkLow};
+          background: ${T.panel}; border-bottom: 1px solid ${T.ridge};
+          position: sticky; top: 0;
+        }
+        .fs-history-table tbody td {
+          padding: 12px 16px; border-bottom: 1px solid ${T.ridge}; vertical-align: top;
+        }
+        .fs-history-table tbody tr:hover { background: rgba(212,169,71,.04); }
+        .fs-history-table tbody tr:last-child td { border-bottom: none; }
+        .fs-history-table a:hover { color: ${T.gold}; }
+        /* Long headlines get one line with an ellipsis rather than wrapping and
+           breaking the row height — the full text is still in the title attribute
+           and behind the link itself. */
+        .fs-history-table td:nth-child(5) a {
+          display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
 
         /* ---- modals ---- */
         .fs-scrim {
@@ -3283,6 +3390,197 @@ export default function ForeSecure() {
         </section>
       )}
 
+      {/* ================================================== EVENT HISTORY */}
+      {page === "history" && (
+        <section className="fs-wrap" style={{ maxWidth: 1240, paddingTop: 44, paddingBottom: 100 }}>
+          <button onClick={() => setPage("home")} className="fs-navlink"
+            style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 28, fontWeight: 600 }}>
+            <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> Back
+          </button>
+
+          <Eyebrow>Internal</Eyebrow>
+          <h1 className="fs-display" style={{ fontSize: 30, fontWeight: 700, marginTop: 14, letterSpacing: "-.03em" }}>
+            Event history
+          </h1>
+          <p style={{ fontSize: 13.5, color: T.inkMid, marginTop: 10, maxWidth: 560 }}>
+            Every item the watch desk has recorded, going back up to 90 days. The live feed
+            elsewhere on the site only ever shows what's current — this is the full record.
+          </p>
+
+          {/* Filters. Applied on submit rather than per-keystroke, so typing in the
+              search box doesn't fire a request on every letter. */}
+          <form
+            onSubmit={(e) => { e.preventDefault(); fetchHistory(0); }}
+            className="fs-history-filters"
+          >
+            <div className="fs-history-filters-row1">
+              <label className="fs-field">
+                <span>From</span>
+                <input type="date" value={historyFilters.from}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, from: e.target.value }))} />
+              </label>
+              <label className="fs-field">
+                <span>To</span>
+                <input type="date" value={historyFilters.to}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, to: e.target.value }))} />
+              </label>
+              <label className="fs-field">
+                <span>Region</span>
+                <select value={historyFilters.region}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, region: e.target.value }))}>
+                  <option value="">All regions</option>
+                  <option value="APAC">APAC</option>
+                  <option value="INDIA">India</option>
+                  <option value="EMEA">EMEA</option>
+                  <option value="AMERICAS">Americas</option>
+                </select>
+              </label>
+              <label className="fs-field">
+                <span>Risk</span>
+                <select value={historyFilters.risk}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, risk: e.target.value }))}>
+                  <option value="">Any risk</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Medium</option>
+                </select>
+              </label>
+              <label className="fs-field">
+                <span>Category</span>
+                <select value={historyFilters.tag}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, tag: e.target.value }))}>
+                  <option value="">All categories</option>
+                  <option value="Earthquake">Earthquake</option>
+                  <option value="Weather">Weather</option>
+                  <option value="Security">Security</option>
+                  <option value="Disruption">Disruption</option>
+                  <option value="Health">Health</option>
+                  <option value="Crisis">Crisis</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="fs-history-filters-row2">
+              <label className="fs-field">
+                <span>Search</span>
+                <input type="text" placeholder="Search titles…" value={historyFilters.q}
+                  onChange={(e) => setHistoryFilters((f) => ({ ...f, q: e.target.value }))} />
+              </label>
+              <button type="submit" disabled={historyLoading} className="fs-btn"
+              style={{ opacity: historyLoading ? .65 : 1 }}>
+              {historyLoading ? "Loading…" : "Apply"}
+            </button>
+            </div>
+          </form>
+
+          {historyError && <div className="fs-error" style={{ marginTop: 14 }}>{historyError}</div>}
+
+          {historyItems === null ? (
+            <div className="fs-card" style={{ padding: 36, textAlign: "center", marginTop: 24 }}>
+              <p style={{ fontSize: 14.5, color: T.inkMid }}>Loading…</p>
+            </div>
+          ) : historyItems.length === 0 ? (
+            <div className="fs-card" style={{ padding: 36, textAlign: "center", marginTop: 24 }}>
+              <Layers size={22} color={T.inkLow} style={{ marginBottom: 10 }} />
+              <p style={{ fontSize: 14.5, color: T.ink, fontWeight: 500 }}>No events match this filter.</p>
+              <p style={{ fontSize: 13.5, color: T.inkMid, marginTop: 6 }}>
+                Try widening the date range, or clearing a filter.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 24, marginBottom: 10 }}>
+                <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, letterSpacing: ".06em" }}>
+                  SHOWING {historyOffset + 1}–{historyOffset + historyItems.length} OF {historyTotal}
+                </span>
+              </div>
+
+              <div className="fs-history-table-wrap">
+                <table className="fs-history-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Risk</th>
+                      <th>Category</th>
+                      <th>Region</th>
+                      <th>Event</th>
+                      <th>Source</th>
+                      <th>Location</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyItems.map((ev) => (
+                      <tr key={ev.url}>
+                        <td className="fs-mono" style={{ whiteSpace: "nowrap", color: T.inkMid }}>
+                          {formatHistoryDate(ev.publishedAt)}
+                        </td>
+                        <td>
+                          <span style={{
+                            display: "inline-block", padding: "3px 9px", borderRadius: 20,
+                            fontSize: 10.5, fontWeight: 600, letterSpacing: ".03em",
+                            color: ev.risk === "HIGH" ? T.red : T.amber,
+                            background: ev.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
+                            border: `1px solid ${ev.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                          }}>
+                            {ev.risk}
+                          </span>
+                        </td>
+                        <td style={{ color: T.inkMid, fontSize: 13 }}>{ev.tag}</td>
+                        <td style={{ color: T.inkMid, fontSize: 13 }}>{REGION_LABELS[ev.region] || ev.region}</td>
+                        <td style={{ maxWidth: 420 }}>
+                          <a href={ev.url} target="_blank" rel="noopener noreferrer"
+                            style={{ color: T.ink, fontWeight: 500, textDecoration: "none" }}
+                            title={ev.title}>
+                            {ev.title}
+                          </a>
+                        </td>
+                        <td style={{ color: T.inkMid, fontSize: 13, whiteSpace: "nowrap" }}>{ev.source}</td>
+                        <td style={{ color: T.inkMid, fontSize: 13, whiteSpace: "nowrap" }}>
+                          {ev.location?.name || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* All 33 events fitting in one 50-row page is a real case, not
+                  an edge case — three months of a filtered feed rarely fills a
+                  page. Two dim-but-technically-clickable buttons that do
+                  nothing reads as broken; hiding the row when there's
+                  genuinely nothing to page to reads as complete. */}
+              {historyTotal > HISTORY_LIMIT && (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 18 }}>
+                  <button
+                    onClick={() => fetchHistory(Math.max(0, historyOffset - HISTORY_LIMIT))}
+                    disabled={historyOffset === 0 || historyLoading}
+                    className="fs-navlink"
+                    style={{
+                      opacity: historyOffset === 0 ? .35 : 1, fontWeight: 600,
+                      cursor: historyOffset === 0 ? "default" : "pointer",
+                      pointerEvents: historyOffset === 0 ? "none" : "auto",
+                    }}
+                  >
+                    ← Newer
+                  </button>
+                  <button
+                    onClick={() => fetchHistory(historyOffset + HISTORY_LIMIT)}
+                    disabled={historyOffset + HISTORY_LIMIT >= historyTotal || historyLoading}
+                    className="fs-navlink"
+                    style={{
+                      opacity: historyOffset + HISTORY_LIMIT >= historyTotal ? .35 : 1, fontWeight: 600,
+                      cursor: historyOffset + HISTORY_LIMIT >= historyTotal ? "default" : "pointer",
+                      pointerEvents: historyOffset + HISTORY_LIMIT >= historyTotal ? "none" : "auto",
+                    }}
+                  >
+                    Older →
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
       {/* ============================================================ FOOTER */}
       <footer className="fs-wrap" style={{ paddingTop: 90, paddingBottom: 44 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 36, borderTop: `1px solid ${T.ridge}`, paddingTop: 40 }}>
@@ -3328,6 +3626,13 @@ export default function ForeSecure() {
           <button onClick={() => setPage("leads")} className="fs-navlink"
             style={{ fontSize: 12, textDecoration: "underline", textUnderlineOffset: 3 }}>
             Team
+          </button>
+          <button
+            onClick={() => { setPage("history"); if (historyItems === null) fetchHistory(0); }}
+            className="fs-navlink"
+            style={{ fontSize: 12, textDecoration: "underline", textUnderlineOffset: 3 }}
+          >
+            Event history
           </button>
         </div>
       </footer>

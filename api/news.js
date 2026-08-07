@@ -421,13 +421,24 @@ function decodeEntities(s) {
     .replace(/&apos;/g, "'");
 }
 function stripTags(s) {
-  return s.replace(/<[^>]*>/g, "").trim();
+  // A space, not empty string, replaces each tag — deleting tags outright
+  // would run adjacent paragraphs together with no space between them
+  // ("...last hour" + "Russian strikes..." becomes "hourRussian strikes").
+  return s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 function extractTag(block, tag) {
   const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
   const m = re.exec(block);
   if (!m) return "";
-  return decodeEntities(stripTags(stripCDATA(m[1]).trim()));
+  // Decode entities BEFORE stripping tags, not after. Some sources (The
+  // Guardian's RSS among them) double-encode their HTML — the tags arrive as
+  // literal text "&lt;p&gt;", not real angle brackets. Stripping first can't
+  // touch that text since it doesn't look like a tag yet; only afterward does
+  // decoding turn it into a real <p>, by which point stripping has already
+  // run and the tag is left sitting in the output as visible text. Decoding
+  // first means stripTags always sees genuine tags, whichever way the source
+  // encoded them.
+  return stripTags(decodeEntities(stripCDATA(m[1]).trim()));
 }
 function parseRSS(xml) {
   const items = [];
