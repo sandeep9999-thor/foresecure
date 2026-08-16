@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@clerk/clerk-react": "^5.61.9",
     "@upstash/redis": "^1.38.0",
     "@vercel/postgres": "^0.10.0",
     "lucide-react": "^0.383.0",
