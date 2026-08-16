@@ -78,9 +78,18 @@ const THREAT_TERMS = new RegExp(
     "riot", "protest(s|ers)?", "demonstration", "unrest", "coup", "martial law",
     "state of emergency", "curfew", "crackdown", "clashes?", "uprising",
     "general strike",
+    // India-specific local unrest & incidents — these are the words local
+    // desks use for exactly the events national feeds miss (a city bandh, a
+    // factory fire, communal trouble). Kept scoped enough to stay signal.
+    "bandh", "hartal", "chakka jam", "rasta roko", "lathi ?charge",
+    "communal (tension|clash|violence)", "stone[- ]?pelting", "arson",
+    "building (fire|collapse)", "factory fire", "gas leak", "stampede",
+    "cordon", "prohibitory order", "section 144", "internet (shut|suspend)",
     // disruption
     "evacuat", "airport clos", "airspace clos", "flights? (cancel|ground|suspend)",
     "border clos", "power outage", "blackout", "mass casualt",
+    // fire (general — a major blaze is operationally relevant anywhere)
+    "major fire", "massive fire", "blaze", "fire breaks out", "engulf",
     // health
     "outbreak", "epidemic", "pandemic", "ebola", "cholera",
     // severity markers (kept, but the exclusion list below neutralizes the
@@ -113,7 +122,7 @@ const EXCLUDE_TERMS = new RegExp(
     "\\bshares?\\b", "stock market", "bond market", "economy", "trade deal",
     "earnings", "quarterly", "wall street", "nasdaq",
     "verdict", "trial", "lawsuit", "court (rules|hears)", "sentenced",
-    "actor", "singer", "celebrity", "film", "movie", "album", "box office",
+    "\\bactor\\b", "\\bsinger\\b", "celebrity", "\\bfilm\\b", "\\bmovie\\b", "\\balbum\\b", "box office",
     "wins award", "awards", "premiere",
     // Spanish false-positive guards
     "elecci[oó]n", "partido", "campa[nñ]a", "mercado", "econom[ií]a",
@@ -203,6 +212,43 @@ const PLACES = [
   { name: "Lucknow", region: "INDIA", lat: 26.8467, lng: 80.9462 },
   { name: "Kochi", region: "INDIA", lat: 9.9312, lng: 76.2673 },
   { name: "Guwahati", region: "INDIA", lat: 26.1445, lng: 91.7362 },
+  // State capitals & major cities — so a local incident resolves to a pin and
+  // lands in the India box instead of going unplaced.
+  { name: "Thiruvananthapuram", region: "INDIA", lat: 8.5241, lng: 76.9366 },
+  { name: "Vijayawada", region: "INDIA", lat: 16.5062, lng: 80.6480 },
+  { name: "Amaravati", region: "INDIA", lat: 16.5730, lng: 80.3570 },
+  { name: "Visakhapatnam", region: "INDIA", lat: 17.6868, lng: 83.2185 },
+  { name: "Patna", region: "INDIA", lat: 25.5941, lng: 85.1376 },
+  { name: "Bhopal", region: "INDIA", lat: 23.2599, lng: 77.4126 },
+  { name: "Indore", region: "INDIA", lat: 22.7196, lng: 75.8577 },
+  { name: "Chandigarh", region: "INDIA", lat: 30.7333, lng: 76.7794 },
+  { name: "Bhubaneswar", region: "INDIA", lat: 20.2961, lng: 85.8245 },
+  { name: "Raipur", region: "INDIA", lat: 21.2514, lng: 81.6296 },
+  { name: "Ranchi", region: "INDIA", lat: 23.3441, lng: 85.3096 },
+  { name: "Dehradun", region: "INDIA", lat: 30.3165, lng: 78.0322 },
+  { name: "Shimla", region: "INDIA", lat: 31.1048, lng: 77.1734 },
+  { name: "Srinagar", region: "INDIA", lat: 34.0837, lng: 74.7973 },
+  { name: "Gandhinagar", region: "INDIA", lat: 23.2156, lng: 72.6369 },
+  { name: "Panaji", region: "INDIA", lat: 15.4909, lng: 73.8278 },
+  { name: "Imphal", region: "INDIA", lat: 24.8170, lng: 93.9368 },
+  { name: "Shillong", region: "INDIA", lat: 25.5788, lng: 91.8933 },
+  { name: "Agartala", region: "INDIA", lat: 23.8315, lng: 91.2868 },
+  { name: "Gangtok", region: "INDIA", lat: 27.3389, lng: 88.6065 },
+  { name: "Nagpur", region: "INDIA", lat: 21.1458, lng: 79.0882 },
+  { name: "Surat", region: "INDIA", lat: 21.1702, lng: 72.8311 },
+  { name: "Kanpur", region: "INDIA", lat: 26.4499, lng: 80.3319 },
+  { name: "Mysuru", region: "INDIA", lat: 12.2958, lng: 76.6394 },
+  { name: "Mangaluru", region: "INDIA", lat: 12.9141, lng: 74.8560 },
+  { name: "Coimbatore", region: "INDIA", lat: 11.0168, lng: 76.9558 },
+  { name: "Raichur", region: "INDIA", lat: 16.2076, lng: 77.3463 },
+  { name: "Hubballi", region: "INDIA", lat: 15.3647, lng: 75.1240 },
+  { name: "Karnataka", region: "INDIA", lat: 15.3173, lng: 75.7139 },
+  { name: "Kerala", region: "INDIA", lat: 10.8505, lng: 76.2711 },
+  { name: "Tamil Nadu", region: "INDIA", lat: 11.1271, lng: 78.6569 },
+  { name: "Telangana", region: "INDIA", lat: 18.1124, lng: 79.0193 },
+  { name: "Andhra Pradesh", region: "INDIA", lat: 15.9129, lng: 79.7400 },
+  { name: "Bihar", region: "INDIA", lat: 25.0961, lng: 85.3131 },
+  { name: "Punjab", region: "INDIA", lat: 31.1471, lng: 75.3412 },
   { name: "Kashmir", region: "INDIA", lat: 34.0837, lng: 74.7973 },
   { name: "Manipur", region: "INDIA", lat: 24.6637, lng: 93.9063 },
   { name: "Gujarat", region: "INDIA", lat: 22.2587, lng: 71.1924 },
@@ -230,6 +276,32 @@ const PLACES = [
   { name: "Moscow", region: "EMEA", lat: 55.7558, lng: 37.6173 },
   { name: "Russia", region: "EMEA", lat: 61.5240, lng: 105.3188 },
   { name: "Kyiv", region: "EMEA", lat: 50.4501, lng: 30.5234 },
+  // Active conflict zones — so war events resolve to a pin and land in EMEA.
+  { name: "Odesa", region: "EMEA", lat: 46.4825, lng: 30.7233 },
+  { name: "Odessa", region: "EMEA", lat: 46.4825, lng: 30.7233 },
+  { name: "Kherson", region: "EMEA", lat: 46.6354, lng: 32.6169 },
+  { name: "Zaporizhzhia", region: "EMEA", lat: 47.8388, lng: 35.1396 },
+  { name: "Donetsk", region: "EMEA", lat: 48.0159, lng: 37.8028 },
+  { name: "Luhansk", region: "EMEA", lat: 48.5740, lng: 39.3078 },
+  { name: "Mariupol", region: "EMEA", lat: 47.0951, lng: 37.5413 },
+  { name: "Bakhmut", region: "EMEA", lat: 48.5951, lng: 38.0016 },
+  { name: "Dnipro", region: "EMEA", lat: 48.4647, lng: 35.0462 },
+  { name: "Lviv", region: "EMEA", lat: 49.8397, lng: 24.0297 },
+  { name: "Rafah", region: "EMEA", lat: 31.2870, lng: 34.2517 },
+  { name: "Khan Younis", region: "EMEA", lat: 31.3547, lng: 34.3088 },
+  { name: "West Bank", region: "EMEA", lat: 31.9522, lng: 35.2332 },
+  { name: "Aleppo", region: "EMEA", lat: 36.2021, lng: 37.1343 },
+  { name: "Sanaa", region: "EMEA", lat: 15.3694, lng: 44.1910 },
+  { name: "Khartoum", region: "EMEA", lat: 15.5007, lng: 32.5599 },
+  { name: "Tripoli", region: "EMEA", lat: 32.8872, lng: 13.1913 },
+  { name: "Mogadishu", region: "EMEA", lat: 2.0469, lng: 45.3182 },
+  { name: "Bamako", region: "EMEA", lat: 12.6392, lng: -8.0029 },
+  { name: "Ouagadougou", region: "EMEA", lat: 12.3714, lng: -1.5197 },
+  { name: "Kinshasa", region: "EMEA", lat: -4.4419, lng: 15.2663 },
+  { name: "Goma", region: "EMEA", lat: -1.6792, lng: 29.2228 },
+  { name: "Nairobi", region: "EMEA", lat: -1.2921, lng: 36.8219 },
+  { name: "Lagos", region: "EMEA", lat: 6.5244, lng: 3.3792 },
+  { name: "Johannesburg", region: "EMEA", lat: -26.2041, lng: 28.0473 },
   { name: "Kharkiv", region: "EMEA", lat: 49.9935, lng: 36.2304 },
   { name: "Ukraine", region: "EMEA", lat: 48.3794, lng: 31.1656 },
   { name: "Istanbul", region: "EMEA", lat: 41.0082, lng: 28.9784 },
@@ -363,19 +435,92 @@ const DIRECT_REGION_FEEDS = {
     "https://www.aljazeera.com/xml/rss/all.xml",
   ],
   INDIA: [
+    // National desks — broad coverage
     "https://www.theguardian.com/world/india/rss",
     "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
     "https://feeds.feedburner.com/ndtvnews-top-stories",
     "https://www.thehindu.com/news/national/feeder/default.rss",
     "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+    "https://indianexpress.com/section/india/feed/",
+
+    // City editions — this is what catches local events (a Bangalore bandh, a
+    // Pune fire) that national desks miss or report late. Times of India city
+    // feeds use numeric cityId; The Hindu and Indian Express use city slugs.
+    // Metros:
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128833038.cms", // Bengaluru
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128838597.cms", // Mumbai
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128839596.cms", // Delhi
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128816011.cms", // Hyderabad
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128833036.cms", // Chennai
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128830821.cms", // Kolkata
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128821991.cms", // Pune
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128838452.cms", // Ahmedabad
+    "https://timesofindia.indiatimes.com/rssfeeds/3947060.cms",     // Jaipur
+    "https://timesofindia.indiatimes.com/rssfeeds/-2128819658.cms", // Lucknow
+    // State capitals / major cities via The Hindu city sections:
+    "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/mumbai/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/Delhi/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/chennai/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/kochi/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/Thiruvananthapuram/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/Vijayawada/feeder/default.rss",
+    "https://www.thehindu.com/news/cities/bhopal/feeder/default.rss",
+    // Indian Express city sections:
+    "https://indianexpress.com/section/cities/bangalore/feed/",
+    "https://indianexpress.com/section/cities/mumbai/feed/",
+    "https://indianexpress.com/section/cities/delhi/feed/",
+    "https://indianexpress.com/section/cities/pune/feed/",
+    "https://indianexpress.com/section/cities/kolkata/feed/",
+    "https://indianexpress.com/section/cities/chandigarh/feed/",
+    // Regional papers with strong local desks — Deccan Herald (Bengaluru HQ)
+    // and New Indian Express (South India) catch state-level events, esp.
+    // Karnataka/Tamil Nadu/Kerala/Telangana, better than national city editions.
+    "https://www.deccanherald.com/rss/karnataka.rss",
+    "https://www.deccanherald.com/rss/top-stories.rss",
+    "https://www.newindianexpress.com/States/Karnataka/rssfeed/?id=186&getXmlFeed=true",
+    "https://www.newindianexpress.com/States/Tamil_Nadu/rssfeed/?id=185&getXmlFeed=true",
+    "https://www.newindianexpress.com/States/Kerala/rssfeed/?id=60&getXmlFeed=true",
+    "https://www.newindianexpress.com/States/Telangana/rssfeed/?id=193&getXmlFeed=true",
+    "https://www.newindianexpress.com/States/Andhra_Pradesh/rssfeed/?id=184&getXmlFeed=true",
+    "https://www.telegraphindia.com/rss/west-bengal.xml",
+    "https://www.tribuneindia.com/rss/feed?catId=17", // Punjab/Haryana/Chandigarh
   ],
   EMEA: [
+    // General world desks
     "https://feeds.bbci.co.uk/news/world/europe/rss.xml",
     "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
     "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml",
     "https://www.theguardian.com/world/middleeast/rss",
     "https://www.theguardian.com/world/africa/rss",
     "https://www.theguardian.com/world/europe-news/rss",
+
+    // Middle East — dedicated regional desks. With active conflict, these
+    // carry far more, and faster, than the world desks above.
+    "https://www.aljazeera.com/xml/rss/all.xml",
+    "https://www.middleeasteye.net/rss",
+    "https://english.alarabiya.net/tools/rss",
+    "https://www.timesofisrael.com/feed/",
+
+    // Ukraine / Russia war — dedicated sources
+    "https://kyivindependent.com/feed/",
+    "https://www.pravda.com.ua/eng/rss/",
+    "https://www.theguardian.com/world/ukraine/rss",
+    "https://www.theguardian.com/world/russia/rss",
+
+    // Europe — wire + regional
+    "https://apnews.com/hub/europe?utm_source=rss", // AP Europe
+    "https://www.euronews.com/rss?level=theme&name=news",
+    "https://rss.dw.com/rdf/rss-en-eu",             // Deutsche Welle Europe
+    "https://www.france24.com/en/europe/rss",
+
+    // Africa — regional desks
+    "https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf",
+    "https://www.theeastafrican.co.ke/rss",
+    "https://mg.co.za/feed/",                        // Mail & Guardian (SA)
+    "https://www.premiumtimesng.com/feed",           // Nigeria
+    "https://www.enca.com/rss",                      // South Africa
   ],
   AMERICAS: [
     "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml",

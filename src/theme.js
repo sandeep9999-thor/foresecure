@@ -1,31 +1,49 @@
-// ForeSecure — design tokens
-// Deep operations-room palette. Red is reserved exclusively for live
-// threat states so it retains meaning; gold carries brand + wayfinding.
+// ForeSecure — design tokens (LIGHT MODE · DEEP BLUE)
+//
+// Palette: deep corporate blue on white. Modern-SaaS crispness with bold,
+// alive energy. The old gold/black/red identity is retired.
+//
+// IMPORTANT — why the token names still say "gold"/"red":
+// Every component across the codebase references T.gold as "the brand accent"
+// and T.red as "the threat signal". Renaming them would mean editing hundreds
+// of call sites. Instead the NAMES stay and the VALUES are repointed: "gold"
+// now IS the deep blue accent, "red" stays a (deepened) alert red. This keeps
+// one source of truth and lets the whole site reskin from this file alone.
 
 export const T = {
-  // surfaces
-  void:    "#07090D",   // page base
-  hull:    "#0B0E14",   // primary surface
-  panel:   "#11151E",   // raised card
-  ridge:   "#1A202C",   // borders / hairlines
-  ridgeHi: "#252D3D",   // hover borders
+  // surfaces — clean white with cool-tinted greys for depth
+  void:    "#EEF2F7",   // page base — soft cool off-white, not glaring
+  hull:    "#E4EAF1",   // secondary surface — a touch deeper than base
+  panel:   "#FFFFFF",   // raised card (lifted by shadow, not fill)
+  ridge:   "#DCE3EC",   // borders / hairlines (cool, visible)
+  ridgeHi: "#BCC8D6",   // hover borders
 
-  // ink
-  ink:     "#F2F4F8",   // primary text
-  inkMid:  "#9AA4B6",   // secondary text
-  inkLow:  "#5F6B80",   // tertiary / captions
+  // ink — deep navy-black for strong readability (fixes the "light grey" text)
+  ink:     "#0C1B2A",   // primary text — near-black navy
+  inkMid:  "#4A5A6E",   // secondary text (metadata, captions)
+  body:    "#293849",   // long-form body copy — dark, comfortable to read
+  inkLow:  "#6B7A8D",   // tertiary / captions
 
-  // brand
-  gold:    "#D4A947",
-  goldDim: "#8A6E2A",
-  goldWash:"rgba(212,169,71,0.10)",
+  // brand accent — DEEP BLUE (occupies the old "gold" slots everywhere)
+  gold:    "#1D63C4",   // primary blue accent
+  goldDim: "#0F4C9A",   // deeper blue — borders, hovers
+  goldWash:"rgba(29,99,196,0.08)",   // faint blue tint for pills/washes
 
-  // signal (threat states only)
-  red:     "#E03B4C",
-  redDim:  "#7A1F29",
-  redWash: "rgba(224,59,76,0.10)",
-  amber:   "#E8A33D",
-  green:   "#3FBE7C",
+  // a genuinely bright blue for "pop" moments (buttons hover, highlights)
+  blueBright: "#3B82E6",
+
+  // signal (threat states only) — deepened alert red, reads on white
+  red:     "#D42A3C",
+  redDim:  "#F0B8BE",
+  redWash: "rgba(212,42,60,0.08)",
+  amber:   "#C77D14",
+  green:   "#1E9E5A",
+
+  // elevation — light mode lifts cards with shadow, not borders. Cool-tinted
+  // so shadows read as blue-grey depth, not muddy black.
+  shadow:   "rgba(15,40,80,0.08)",
+  shadowHi: "rgba(15,40,80,0.16)",
+  shadowLg: "rgba(15,40,80,0.22)",
 };
 
 export const FONTS =

@@ -17,13 +17,16 @@ import { COASTLINES, LAND_DOTS } from "./geo";
 // HUD palette. Deliberately independent of the site's gold/red tokens: this
 // element is a display, and displays in this idiom are cyan.
 const C = {
-  coast: [120, 220, 255],
-  dot:   [ 70, 170, 240],
-  grid:  [ 60, 130, 200],
-  arc:   [110, 200, 255],
-  high:  [255,  70,  90],
-  med:   [255, 175,  60],
-  low:   [ 90, 200, 255],
+  // Bright-Earth palette for the light theme: land reads green, oceans are
+  // bright blue (set on the sphere body below), so the globe looks like a real
+  // lit planet rather than a dark HUD wireframe.
+  coast: [ 34, 120,  60],   // deep green coastline
+  dot:   [ 74, 168,  92],   // green land dots
+  grid:  [120, 165, 205],   // soft blue graticule, low-contrast on the ocean
+  arc:   [ 40, 110, 190],   // connection arcs in a deeper blue
+  high:  [214,  40,  55],   // threat red (deepened for light ground)
+  med:   [220, 140,  30],   // threat amber
+  low:   [ 40, 130, 210],   // low markers in blue
 };
 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -144,9 +147,9 @@ export default function ThreatGlobe({ interactive = true }) {
 
       // --- atmosphere ------------------------------------------------------
       const halo = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R * 1.5);
-      halo.addColorStop(0, `rgba(40,150,255,${0.22 * glow})`);
-      halo.addColorStop(0.45, `rgba(30,120,220,${0.08 * glow})`);
-      halo.addColorStop(1, "rgba(20,90,180,0)");
+      halo.addColorStop(0, `rgba(90,170,235,${0.28 * glow})`);
+      halo.addColorStop(0.45, `rgba(120,185,240,${0.12 * glow})`);
+      halo.addColorStop(1, "rgba(150,200,245,0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
       ctx.arc(cx, cy, R * 1.5, 0, Math.PI * 2);
@@ -156,9 +159,11 @@ export default function ThreatGlobe({ interactive = true }) {
       const body = ctx.createRadialGradient(
         cx - R * 0.3, cy - R * 0.35, R * 0.05, cx, cy, R
       );
-      body.addColorStop(0, "#0A1A2E");
-      body.addColorStop(0.55, "#061223");
-      body.addColorStop(1, "#03080F");
+      // Bright ocean: lit blue at the sunlit edge, deepening slightly toward
+      // the limb so the sphere still reads as a 3D ball, not a flat disc.
+      body.addColorStop(0, "#5AA9E6");
+      body.addColorStop(0.55, "#3E8FD0");
+      body.addColorStop(1, "#2C6FA8");
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
       ctx.fillStyle = body;
@@ -207,7 +212,7 @@ export default function ThreatGlobe({ interactive = true }) {
         if (p.z < 0.02) continue;
         const s = toScreen(p);
         // fade toward the limb so the sphere edge stays soft
-        ctx.fillStyle = rgba(C.dot, (0.16 + p.z * 0.42) * glow);
+        ctx.fillStyle = rgba(C.dot, (0.4 + p.z * 0.5) * glow);
         ctx.fillRect(s.x - 0.9, s.y - 0.9, 1.8, 1.8);
       }
 
@@ -323,7 +328,7 @@ export default function ThreatGlobe({ interactive = true }) {
       // --- limb shading + rim light -----------------------------------------
       const limb = ctx.createRadialGradient(cx, cy, R * 0.62, cx, cy, R);
       limb.addColorStop(0, "rgba(0,0,0,0)");
-      limb.addColorStop(1, "rgba(0,0,0,0.5)");
+      limb.addColorStop(1, "rgba(20,60,100,0.28)");
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
       ctx.fillStyle = limb;

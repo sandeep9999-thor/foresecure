@@ -6,6 +6,9 @@ import {
   MapPinned, ExternalLink, Flag, Megaphone, Plus, Trash2, Radio, Layers,
   Image as ImageIcon,
 } from "lucide-react";
+import {
+  SignInButton, SignUpButton, UserButton, SignedIn, SignedOut,
+} from "@clerk/clerk-react";
 import ThreatGlobe from "./Globe";
 import LiveMapPage from "./LiveMap";
 import { T, FONTS } from "./theme";
@@ -567,268 +570,6 @@ function BrandLogo({ height = 30 }) {
   );
 }
 
-/* ---- Ambient starfield ------------------------------------------------------
-   The backdrop behind the hero and coverage sections: a parallax star layer,
-   drifting nebula blooms, and occasional comets.
-
-   Two constraints shaped this. First, it must never be mistaken for signal —
-   this is a threat-monitoring product, so a streaking light could read as an
-   alert. Comets are therefore cool-toned (violet, blue, teal) and never red or
-   gold, which are the palette's meaning-bearing colours. Second, it sits
-   behind body copy, so peak brightness is capped well below the text.
-   -------------------------------------------------------------------------- */
-
-// Cool hues only. Red and gold belong to threat states and brand respectively.
-const SKY_HUES = [
-  [150, 130, 255],   // violet
-  [90, 160, 255],    // blue
-  [90, 220, 220],    // teal
-  [200, 190, 255],   // pale lilac
-];
-
-function Starfield() {
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let raf, W = 0, H = 0;
-    let stars = [], rings = [], blooms = [], comets = [];
-    let last = 0, nextComet = 1200;
-    // Gradients are expensive to construct, and creating ~80 of them per frame
-    // was the single largest cost here. The star halo is the same shape every
-    // time, so it is drawn once into a sprite and then stamped; the nebula
-    // blooms are static, so they are baked into an offscreen layer.
-    const haloCache = new Map();
-    let bloomLayer = null;
-
-    const rand = (a, b) => a + Math.random() * (b - a);
-    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-
-    function build() {
-      const rect = canvas.getBoundingClientRect();
-      W = rect.width; H = rect.height;
-      if (!W || !H) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // Three depth layers. Nearer stars are larger, brighter, and drift
-      // faster — that difference is what produces the sense of depth.
-      const total = Math.min(420, Math.round((W * H) / 4200));
-      stars = Array.from({ length: total }, () => {
-        const depth = Math.random();
-        const near = depth > 0.82;
-        return {
-          x: Math.random() * W,
-          y: Math.random() * H,
-          r: near ? rand(1.1, 1.9) : rand(0.3, 1.0),
-          base: near ? rand(0.45, 0.8) : rand(0.08, 0.34),
-          hue: Math.random() < 0.4 ? pick(SKY_HUES) : [225, 235, 250],
-          tw: Math.random() * Math.PI * 2,
-          tws: rand(0.004, 0.016),
-          dx: rand(-0.05, 0.05) * (0.3 + depth),
-          dy: rand(-0.05, 0.05) * (0.3 + depth),
-          near,
-        };
-      });
-
-      // Orbital arcs, anchored off the lower left so they never form a ring
-      // concentric with the globe on the right.
-      const ox = W * 0.24, oy = H * 1.05;
-      rings = [0.5, 0.72, 0.96, 1.22].map((k, i) => ({
-        x: ox, y: oy, r: Math.min(W, H * 0.75) * k, a: 0.13 - i * 0.022,
-      }));
-
-      // Slow colour blooms — this is where most of the "vibrance" comes from,
-      // since large soft gradients read as colour without adding brightness.
-      blooms = [
-        { x: W * 0.18, y: H * 0.22, r: Math.min(W, H) * 0.45, c: [120, 90, 255], a: 0.10, p: 0 },
-        { x: W * 0.82, y: H * 0.62, r: Math.min(W, H) * 0.5,  c: [60, 160, 230], a: 0.085, p: 2.1 },
-        { x: W * 0.55, y: H * 0.92, r: Math.min(W, H) * 0.42, c: [60, 200, 200], a: 0.07, p: 4.2 },
-      ];
-
-      comets = [];
-
-      // Bake the blooms once. They only pulse in opacity, which can be done
-      // with globalAlpha when stamping rather than by rebuilding gradients.
-      bloomLayer = document.createElement("canvas");
-      bloomLayer.width = Math.max(1, Math.round(W));
-      bloomLayer.height = Math.max(1, Math.round(H));
-      const bl = bloomLayer.getContext("2d");
-      bl.globalCompositeOperation = "lighter";
-      for (const b of blooms) {
-        const g = bl.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
-        g.addColorStop(0, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},${b.a})`);
-        g.addColorStop(0.55, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},${b.a * 0.28})`);
-        g.addColorStop(1, `rgba(${b.c[0]},${b.c[1]},${b.c[2]},0)`);
-        bl.fillStyle = g;
-        bl.beginPath();
-        bl.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        bl.fill();
-      }
-
-      haloCache.clear();
-    }
-
-    // One 32px sprite per hue, reused for every near star.
-    function halo(hue) {
-      const key = hue.join(",");
-      let sprite = haloCache.get(key);
-      if (sprite) return sprite;
-      const size = 32;
-      sprite = document.createElement("canvas");
-      sprite.width = sprite.height = size;
-      const sc = sprite.getContext("2d");
-      const g = sc.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-      g.addColorStop(0, `rgba(${hue[0]},${hue[1]},${hue[2]},0.5)`);
-      g.addColorStop(1, `rgba(${hue[0]},${hue[1]},${hue[2]},0)`);
-      sc.fillStyle = g;
-      sc.fillRect(0, 0, size, size);
-      haloCache.set(key, sprite);
-      return sprite;
-    }
-
-    function spawnComet() {
-      const hue = pick(SKY_HUES);
-      // Enter from the top edge, travelling down-right at a shallow angle.
-      const fromLeft = Math.random() < 0.7;
-      const ang = rand(0.42, 0.72);
-      const speed = rand(0.34, 0.62);
-      comets.push({
-        x: fromLeft ? rand(-W * 0.1, W * 0.55) : rand(W * 0.5, W * 1.05),
-        y: rand(-H * 0.15, H * 0.12),
-        vx: Math.cos(ang) * speed * (fromLeft ? 1 : -0.55),
-        vy: Math.sin(ang) * speed,
-        len: rand(90, 210),
-        hue,
-        life: 0,
-        max: rand(2600, 4200),
-        w: rand(1.1, 2.0),
-      });
-    }
-
-    function draw(now) {
-      if (!W || !H) { raf = requestAnimationFrame(draw); return; }
-      const dt = last ? Math.min(64, now - last) : 16;
-      last = now;
-
-      ctx.clearRect(0, 0, W, H);
-      const t = now * 0.001;
-
-      // --- nebula blooms (baked; only the opacity breathes) ------------------
-      if (bloomLayer) {
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = reduced ? 1 : 0.82 + 0.18 * Math.sin(t * 0.22);
-        ctx.drawImage(bloomLayer, 0, 0, W, H);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = "source-over";
-      }
-
-      // --- orbital arcs ----------------------------------------------------
-      for (const ring of rings) {
-        ctx.beginPath();
-        ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(150,175,215,${Math.max(0, ring.a)})`;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-
-      // --- stars -----------------------------------------------------------
-      ctx.globalCompositeOperation = "lighter";
-      for (const st of stars) {
-        if (!reduced) {
-          st.x += st.dx; st.y += st.dy; st.tw += st.tws;
-          if (st.x < -3) st.x = W + 3; else if (st.x > W + 3) st.x = -3;
-          if (st.y < -3) st.y = H + 3; else if (st.y > H + 3) st.y = -3;
-        }
-        const a = reduced ? st.base : st.base * (0.6 + 0.4 * Math.sin(st.tw));
-        const [r, g, b] = st.hue;
-        if (st.near) {
-          const sprite = halo(st.hue);
-          const d = st.r * 9;
-          ctx.globalAlpha = a;
-          ctx.drawImage(sprite, st.x - d / 2, st.y - d / 2, d, d);
-          ctx.globalAlpha = 1;
-        }
-        ctx.beginPath();
-        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
-        ctx.fill();
-      }
-
-      // --- comets ----------------------------------------------------------
-      if (!reduced) {
-        nextComet -= dt;
-        if (nextComet <= 0 && comets.length < 2) {
-          spawnComet();
-          nextComet = rand(4200, 9000);
-        }
-        for (let i = comets.length - 1; i >= 0; i--) {
-          const c = comets[i];
-          c.life += dt;
-          c.x += c.vx * dt * 0.06 * 16;
-          c.y += c.vy * dt * 0.06 * 16;
-
-          // Fade in and out so it never pops on or off.
-          const p = c.life / c.max;
-          const fade = p < 0.12 ? p / 0.12 : p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
-
-          const mag = Math.hypot(c.vx, c.vy) || 1;
-          const tx = c.x - (c.vx / mag) * c.len;
-          const ty = c.y - (c.vy / mag) * c.len;
-          const [r, g, b] = c.hue;
-
-          const tail = ctx.createLinearGradient(c.x, c.y, tx, ty);
-          tail.addColorStop(0, `rgba(255,255,255,${0.85 * fade})`);
-          tail.addColorStop(0.18, `rgba(${r},${g},${b},${0.6 * fade})`);
-          tail.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          ctx.strokeStyle = tail;
-          ctx.lineWidth = c.w;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(tx, ty);
-          ctx.lineTo(c.x, c.y);
-          ctx.stroke();
-
-          const head = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 9);
-          head.addColorStop(0, `rgba(255,255,255,${0.9 * fade})`);
-          head.addColorStop(0.4, `rgba(${r},${g},${b},${0.45 * fade})`);
-          head.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          ctx.fillStyle = head;
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (p >= 1 || c.x < -c.len - 40 || c.x > W + c.len + 40 || c.y > H + c.len + 40) {
-            comets.splice(i, 1);
-          }
-        }
-      }
-      ctx.globalCompositeOperation = "source-over";
-
-      raf = requestAnimationFrame(draw);
-    }
-
-    build();
-    raf = requestAnimationFrame(draw);
-    const onResize = () => build();
-    window.addEventListener("resize", onResize);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", onResize); };
-  }, []);
-
-  return (
-    <canvas
-      ref={ref}
-      aria-hidden="true"
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }}
-    />
-  );
-}
 
 /* ---- Coverage domain tile --------------------------------------------------
    A photographic tile: at rest it shows the icon and title, and on hover the
@@ -944,17 +685,28 @@ function HeroImage({ src }) {
   }
 
   return (
-    <img
-      src={src}
-      alt=""
-      aria-hidden="true"
-      onError={() => setFailed(true)}
-      style={{
-        position: "absolute", inset: 0, width: "100%", height: "100%",
-        objectFit: "cover", objectPosition: "center right",
-        filter: "saturate(.62) contrast(1.04)",
-      }}
-    />
+    <>
+      {/* Two-layer drifting "bubble": the crisp photo shows inside a sharp
+          circle that wanders across an otherwise blurred, desaturated copy.
+          clip-path (not mask) — verified reliable across browsers. Clean sharp
+          edge by request. Back to front: base (fog) then crisp (the lens). */}
+      <img
+        src={src} alt="" aria-hidden="true" onError={() => setFailed(true)}
+        className="fs-hero-base"
+        style={{
+          position: "absolute", inset: 0, width: "100%", height: "100%",
+          objectFit: "cover", objectPosition: "center right",
+        }}
+      />
+      <img
+        src={src} alt="" aria-hidden="true"
+        className="fs-hero-crisp"
+        style={{
+          position: "absolute", inset: 0, width: "100%", height: "100%",
+          objectFit: "cover", objectPosition: "center right",
+        }}
+      />
+    </>
   );
 }
 
@@ -1064,19 +816,13 @@ function ServicePhoto({ src, alt, ratio = "4/3" }) {
   }
 
   return (
-    <div style={{ position: "relative", width: "100%", aspectRatio: ratio, borderRadius: 14, overflow: "hidden", border: `1px solid ${T.ridge}` }}>
+    <div style={{ position: "relative", width: "100%", aspectRatio: ratio, borderRadius: 14, overflow: "hidden", border: `1px solid ${T.ridge}`, boxShadow: `0 2px 4px ${T.shadow}, 0 8px 24px -8px ${T.shadow}` }}>
       <img
         src={src}
         alt={alt}
         onError={() => setFailed(true)}
         style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
       />
-      {/* Keeps photographs sitting in the same tonal range as the rest of the
-          page — a bright stock image against this palette reads as pasted on. */}
-      <div style={{
-        position: "absolute", inset: 0, pointerEvents: "none",
-        background: `linear-gradient(180deg, rgba(7,9,13,.12) 0%, rgba(7,9,13,.42) 100%)`,
-      }} />
     </div>
   );
 }
@@ -1305,7 +1051,26 @@ function FullScreenMenu({ open, onClose, onNavigate, onRequestBriefing }) {
           );
         })}
       </div>
-      <div style={{ padding: 28, borderTop: `1px solid ${T.ridge}` }}>
+      <div style={{ padding: 28, borderTop: `1px solid ${T.ridge}`, display: "flex", flexDirection: "column", gap: 12 }}>
+        {/* Same auth controls as the desktop nav, stacked full-width for touch. */}
+        <SignedOut>
+          <SignInButton mode="modal">
+            <button className="fs-btn-ghost" style={{ width: "100%", justifyContent: "center" }} onClick={onClose}>
+              Sign in
+            </button>
+          </SignInButton>
+          <SignUpButton mode="modal">
+            <button className="fs-btn" style={{ width: "100%", justifyContent: "center" }} onClick={onClose}>
+              Sign up
+            </button>
+          </SignUpButton>
+        </SignedOut>
+        <SignedIn>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <UserButton afterSignOutUrl="/" />
+            <span style={{ fontSize: 13.5, color: T.inkMid }}>Your account</span>
+          </div>
+        </SignedIn>
         <button className="fs-btn" style={{ width: "100%", justifyContent: "center" }} onClick={() => { onRequestBriefing(); onClose(); }}>
           Request a briefing <ArrowRight size={15} />
         </button>
@@ -1857,7 +1622,7 @@ export default function ForeSecure() {
         .fs-display { font-family: 'Space Grotesk', sans-serif; }
         .fs-mono { font-family: 'IBM Plex Mono', monospace; }
 
-        .fs-wrap { max-width: 1200px; margin: 0 auto; padding-left: 28px; padding-right: 28px; }
+        .fs-wrap { max-width: 1240px; margin: 0 auto; padding-left: 40px; padding-right: 40px; }
 
         /* ---- buttons ---- */
         .fs-btn {
@@ -1867,9 +1632,9 @@ export default function ForeSecure() {
           transition: transform .18s cubic-bezier(.22,1,.36,1), box-shadow .25s, background .2s;
           box-shadow: 0 0 0 0 rgba(212,169,71,0);
         }
-        .fs-btn:hover { background: #E4BB5C; transform: translateY(-2px); box-shadow: 0 10px 30px -10px rgba(212,169,71,.5); }
+        .fs-btn:hover { background: #9A700A; transform: translateY(-2px); box-shadow: 0 10px 26px -12px rgba(184,134,11,.45); }
         .fs-btn--danger { background: ${T.red}; color: #fff; }
-        .fs-btn--danger:hover { background: #F04E5E; box-shadow: 0 10px 30px -10px rgba(224,59,76,.5); }
+        .fs-btn--danger:hover { background: #A81828; box-shadow: 0 10px 26px -12px rgba(196,32,50,.45); }
 
         .fs-btn-ghost {
           background: transparent; color: ${T.ink}; border: 1px solid ${T.ridgeHi};
@@ -1894,10 +1659,14 @@ export default function ForeSecure() {
 
         /* ---- surfaces ---- */
         .fs-card {
-          background: ${T.panel}; border: 1px solid ${T.ridge}; border-radius: 14px;
-          transition: border-color .3s, transform .3s cubic-bezier(.22,1,.36,1), background .3s;
+          background: ${T.panel}; border: 1px solid ${T.ridge}; border-radius: 16px;
+          box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow};
+          transition: border-color .3s, transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s;
         }
-        .fs-card--hover:hover { border-color: ${T.ridgeHi}; transform: translateY(-3px); }
+        .fs-card--hover:hover {
+          border-color: ${T.gold}; transform: translateY(-5px);
+          box-shadow: 0 6px 12px ${T.shadow}, 0 24px 56px -12px ${T.shadowHi};
+        }
 
         /* ---- hairline grid, used as page texture ---- */
         .fs-grid-bg {
@@ -2071,7 +1840,7 @@ export default function ForeSecure() {
 
         /* ---- modals ---- */
         .fs-scrim {
-          position: fixed; inset: 0; background: rgba(4,6,9,.82); backdrop-filter: blur(6px);
+          position: fixed; inset: 0; background: rgba(255,255,255,.82); backdrop-filter: blur(6px);
           z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px;
           animation: fs-fade-up .25s ease;
         }
@@ -2091,6 +1860,32 @@ export default function ForeSecure() {
            photo always leads regardless of the desktop alternation. */
         /* Full-bleed photographic hero for service pages that supply one. */
         .fs-hero-photo { min-height: 460px; display: flex; align-items: center; }
+
+        /* Drifting crisp "bubble" over a foggy hero photo — three layers, all
+           clip-path (mask-position animation proved unreliable across
+           browsers; clip-path is solid). base = fog, feather = blurred ring to
+           soften the edge, crisp = the sharp lens. The feather circle tracks a
+           touch larger than the crisp one at every keyframe so a soft halo
+           always rings the sharp centre. */
+        .fs-hero-base {
+          filter: saturate(.35) brightness(1.2) contrast(.88) blur(3px);
+        }
+        .fs-hero-crisp {
+          filter: saturate(1.2) contrast(1.1);
+          clip-path: circle(190px at 68% 42%);
+          animation: fs-bubble-crisp 22s ease-in-out infinite;
+          will-change: clip-path;
+        }
+        @keyframes fs-bubble-crisp {
+          0%   { clip-path: circle(190px at 55% 30%); }
+          25%  { clip-path: circle(210px at 82% 55%); }
+          50%  { clip-path: circle(180px at 65% 80%); }
+          75%  { clip-path: circle(205px at 90% 40%); }
+          100% { clip-path: circle(190px at 55% 30%); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .fs-hero-crisp { animation: none; clip-path: circle(190px at 72% 50%); }
+        }
         /* Below 960px the copy is wide enough to run under this, and it is
            scaffolding rather than content — hide it rather than let it collide. */
         @media (max-width: 960px) { .fs-hero-missing { display: none !important; } }
@@ -2107,7 +1902,7 @@ export default function ForeSecure() {
         @media (max-width: 900px) {
           .fs-hero-photo { min-height: 380px; }
           .fs-hero-photo > div[data-scrim="h"] {
-            background: rgba(7,9,13,.88) !important;
+            background: rgba(255,255,255,.88) !important;
           }
         }
 
@@ -2136,7 +1931,7 @@ export default function ForeSecure() {
         .fs-dtile-img {
           position: absolute; inset: 0; width: 100%; height: 100%;
           object-fit: cover; display: block; z-index: 0;
-          transform: scale(1.02); filter: saturate(.8);
+          transform: scale(1.02); filter: saturate(1);
           transition: transform 1s cubic-bezier(.22,1,.36,1), filter .5s ease;
         }
         .fs-dtile:hover .fs-dtile-img, .fs-dtile--open .fs-dtile-img {
@@ -2149,7 +1944,7 @@ export default function ForeSecure() {
 
         .fs-dtile-scrim {
           position: absolute; inset: 0; z-index: 1; pointer-events: none;
-          background: linear-gradient(180deg, rgba(4,6,10,.2) 0%, rgba(4,6,10,.6) 48%, rgba(4,6,10,.94) 100%);
+          background: linear-gradient(180deg, rgba(7,9,13,.2) 0%, rgba(7,9,13,.6) 48%, rgba(7,9,13,.94) 100%);
           transition: opacity .45s ease;
         }
         .fs-dtile--noimg .fs-dtile-scrim { display: none; }
@@ -2171,7 +1966,7 @@ export default function ForeSecure() {
           grid-template-rows: 1fr;
         }
         .fs-dtile-desc {
-          font-size: 13px; line-height: 1.55; color: rgba(255,255,255,.82);
+          font-size: 13px; line-height: 1.55; color: rgba(255,255,255,.9);
           margin: 12px 0 0;
           opacity: 0; transform: translateY(8px);
           transition: opacity .45s ease .06s, transform .45s cubic-bezier(.22,1,.36,1) .06s;
@@ -2219,7 +2014,7 @@ export default function ForeSecure() {
           /* The slow zoom is what makes the tile feel alive rather than static. */
           transform: scale(1.02);
           transition: transform 1.1s cubic-bezier(.22,1,.36,1), filter .5s ease;
-          filter: saturate(.85);
+          filter: saturate(1);
         }
         .fs-tile:hover .fs-tile-img, .fs-tile--open .fs-tile-img {
           transform: scale(1.09);
@@ -2244,7 +2039,7 @@ export default function ForeSecure() {
 
         .fs-tile-scrim {
           position: absolute; inset: 0; z-index: 1; pointer-events: none;
-          background: linear-gradient(180deg, rgba(4,6,10,.15) 0%, rgba(4,6,10,.62) 52%, rgba(4,6,10,.93) 100%);
+          background: linear-gradient(180deg, rgba(7,9,13,.15) 0%, rgba(7,9,13,.62) 52%, rgba(7,9,13,.93) 100%);
           transition: opacity .45s ease;
         }
         .fs-tile:hover .fs-tile-scrim, .fs-tile--open .fs-tile-scrim { opacity: .96; }
@@ -2395,7 +2190,7 @@ export default function ForeSecure() {
         }
         @media (max-width: 620px) {
           .fs-g4, .fs-g2 { grid-template-columns: 1fr; }
-          .fs-wrap { padding-left: 20px; padding-right: 20px; }
+          .fs-wrap { padding-left: 22px; padding-right: 22px; }
         }
         @media (prefers-reduced-motion: reduce) {
           *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -2407,7 +2202,7 @@ export default function ForeSecure() {
         style={{
           position: "sticky", top: 0, zIndex: 40,
           borderBottom: `1px solid ${scrolled ? T.ridge : "transparent"}`,
-          background: scrolled ? "rgba(7,9,13,.85)" : "transparent",
+          background: scrolled ? "rgba(255,255,255,.85)" : "transparent",
           backdropFilter: scrolled ? "blur(14px)" : "none",
           transition: "background .3s, border-color .3s",
         }}
@@ -2473,7 +2268,30 @@ export default function ForeSecure() {
           </nav>
 
           <div className="fs-desktop-nav" style={{ display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
-            <a href="#" className="fs-navlink">Sign in</a>
+            {/* Signed out: a plain "Sign in" that opens Clerk's modal (Google +
+                email), plus a filled "Sign up" to make account creation the
+                obvious primary action. Signed in: Clerk's avatar menu, which
+                carries account management and sign-out for free.
+                appearance variables are set on <ClerkProvider> so the modal
+                matches the site rather than arriving bright white. */}
+            <SignedOut>
+              <SignInButton mode="modal">
+                <button className="fs-navlink" style={{ background: "none", border: "none", cursor: "pointer", font: "inherit" }}>
+                  Sign in
+                </button>
+              </SignInButton>
+              <SignUpButton mode="modal">
+                <button className="fs-btn" style={{ padding: "8px 16px", fontSize: 13.5 }}>
+                  Sign up
+                </button>
+              </SignUpButton>
+            </SignedOut>
+            <SignedIn>
+              <UserButton
+                afterSignOutUrl="/"
+                appearance={{ elements: { avatarBox: { width: 32, height: 32 } } }}
+              />
+            </SignedIn>
             <button onClick={() => setDotMenuOpen(true)} className="fs-icon-btn" aria-label="More"><MoreHorizontal size={21} /></button>
           </div>
 
@@ -2512,11 +2330,14 @@ export default function ForeSecure() {
               in a single positioned container means the field spans both
               without a visible seam where one section ends. */}
           <div style={{ position: "relative", overflow: "hidden" }}>
-            <Starfield />
-            {/* Fades the field out at the bottom so it ends in the page colour
-                rather than being cut off mid-sky. */}
+            {/* Light-mode hero backdrop. The starfield belonged to a black
+                sky; on white, depth comes from a soft atmospheric wash — a
+                faint blue sky-glow drifting up the right side behind the
+                globe, fading to clean white everywhere else. */}
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0,
+              background: "radial-gradient(70% 80% at 78% 42%, rgba(120,180,235,0.16) 0%, rgba(150,200,240,0.06) 40%, rgba(255,255,255,0) 72%)" }} />
             <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1,
-              background: `linear-gradient(180deg, transparent 55%, rgba(7,9,13,.7) 82%, ${T.void} 100%)` }} />
+              background: `linear-gradient(180deg, transparent 68%, ${T.void} 100%)` }} />
 
           {/* ---- HERO: the globe is the thesis ---- */}
           <section style={{ position: "relative", zIndex: 2, paddingTop: 24, paddingBottom: 40 }}>
@@ -2537,8 +2358,13 @@ export default function ForeSecure() {
                     fontSize: "clamp(36px, 5vw, 60px)", fontWeight: 700, lineHeight: 1.03,
                     letterSpacing: "-.035em", marginTop: 18, marginBottom: 0,
                   }}>
-                    Know your people<br />are safe.<br />
-                    <span style={{ color: T.gold }}>Before you're asked.</span>
+                    {/* Word-stagger reveal, one RevealWords per line so the
+                        <br/> breaks and the gold final line are preserved while
+                        each word still rises in sequence. Delays escalate line
+                        to line so it reads top-to-bottom. */}
+                    <RevealWords text="Know your people" delay={120} /><br />
+                    <RevealWords text="are safe." delay={360} /><br />
+                    <RevealWords text="Before you're asked." delay={520} style={{ color: T.gold }} />
                   </h1>
 
                   {/* A second, quieter statement between headline and body copy.
@@ -2555,7 +2381,7 @@ export default function ForeSecure() {
                     </span>
                   </div>
 
-                  <p style={{ fontSize: 16.5, color: T.inkMid, lineHeight: 1.62, marginTop: 18, maxWidth: 460 }}>
+                  <p style={{ fontSize: 16.5, color: T.body, lineHeight: 1.65, marginTop: 18, maxWidth: 460 }}>
                     ForeSecure watches every site and every itinerary against live global conditions,
                     then alerts only the people actually exposed — with the action you want them to take.
                   </p>
@@ -2577,7 +2403,7 @@ export default function ForeSecure() {
           </section>
 
           {/* ---- COVERAGE DOMAINS (not numbered — not a sequence) ---- */}
-          <section className="fs-wrap" style={{ position: "relative", zIndex: 2, paddingTop: 100, paddingBottom: 40 }}>
+          <section className="fs-wrap" style={{ position: "relative", zIndex: 2, paddingTop: 128, paddingBottom: 56 }}>
             <Reveal>
               <Eyebrow>Coverage</Eyebrow>
               <h2 className="fs-display" style={{ fontSize: "clamp(28px,3.6vw,42px)", fontWeight: 700, letterSpacing: "-.028em", marginTop: 16, maxWidth: 640, lineHeight: 1.12 }}>
@@ -2596,7 +2422,7 @@ export default function ForeSecure() {
           </div>
 
           {/* ---- ESCALATION PATH (numbered — order IS the information) ---- */}
-          <section className="fs-wrap" style={{ paddingTop: 110 }}>
+          <section className="fs-wrap" style={{ paddingTop: 140 }}>
             <Reveal>
               <Eyebrow>Escalation path</Eyebrow>
               <h2 className="fs-display" style={{ fontSize: "clamp(28px,3.6vw,42px)", fontWeight: 700, letterSpacing: "-.028em", marginTop: 16, maxWidth: 700, lineHeight: 1.12 }}>
@@ -2611,7 +2437,7 @@ export default function ForeSecure() {
           </section>
 
           {/* ---- LIVE FEED PREVIEW ---- */}
-          <section className="fs-wrap" style={{ paddingTop: 110 }}>
+          <section className="fs-wrap" style={{ paddingTop: 140 }}>
             <Reveal>
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 18 }}>
                 <div>
@@ -2664,7 +2490,7 @@ export default function ForeSecure() {
           </section>
 
           {/* ---- CLOSING CTA ---- */}
-          <section className="fs-wrap" style={{ paddingTop: 100 }}>
+          <section className="fs-wrap" style={{ paddingTop: 128 }}>
             <Reveal delay={100}>
               <div style={{ textAlign: "center" }}>
                 <h3 className="fs-display" style={{ fontSize: "clamp(24px,3vw,34px)", fontWeight: 700, letterSpacing: "-.028em" }}>
@@ -2695,8 +2521,8 @@ export default function ForeSecure() {
                       Every active briefing.
                     </h1>
                     {activeCount > 0 && (
-                      <p style={{ fontSize: 14.5, color: T.inkMid, marginTop: 12 }}>
-                        {activeCount} events on watch · <span style={{ color: T.red }}>{highCount} high risk</span>
+                      <p style={{ fontSize: 16, color: T.ink, marginTop: 14, fontWeight: 500 }}>
+                        <strong style={{ fontWeight: 700 }}>{activeCount}</strong> events on watch · <span style={{ color: T.red, fontWeight: 700 }}>{highCount} high risk</span>
                       </p>
                     )}
                   </div>
@@ -2944,8 +2770,11 @@ export default function ForeSecure() {
                  blend the bottom edge into the page. */
               <>
                 <HeroImage src={SERVICE_CONTENT[selectedService].hero} />
-                <div data-scrim="h" style={{ position: "absolute", inset: 0, background: `linear-gradient(90deg, ${T.void} 0%, rgba(7,9,13,.94) 34%, rgba(7,9,13,.55) 68%, rgba(7,9,13,.35) 100%)` }} />
-                <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(7,9,13,.55) 0%, transparent 26%, transparent 62%, ${T.void} 100%)` }} />
+                {/* Light-mode hero: the photo is faded toward WHITE (not
+                    darkened) so dark text reads on the left while the image
+                    stays visible on the right — the airy, premium look. */}
+                <div data-scrim="h" style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(238,242,247,.96) 0%, rgba(238,242,247,.82) 30%, rgba(238,242,247,.4) 55%, rgba(238,242,247,.08) 78%, rgba(238,242,247,0) 100%)" }} />
+                <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(238,242,247,.35) 0%, transparent 28%, transparent 60%, rgba(238,242,247,.7) 90%, ${T.void} 100%)` }} />
               </>
             ) : (
               <div className="fs-grid-bg" style={{ position: "absolute", inset: 0, maskImage: "radial-gradient(60% 80% at 30% 20%, #000, transparent)", WebkitMaskImage: "radial-gradient(60% 80% at 30% 20%, #000, transparent)" }} />
@@ -2963,7 +2792,7 @@ export default function ForeSecure() {
               }
             >
               <button onClick={() => { setPage("home"); setSelectedService(null); }} className="fs-navlink"
-                style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 26, fontWeight: 600 }}>
+                style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 26, fontWeight: 600, color: T.inkMid }}>
                 <ArrowRight size={14} style={{ transform: "rotate(180deg)" }} /> Home
                 <ChevronRight size={12} style={{ opacity: .5 }} />
                 <span style={{ color: T.gold }}>{SERVICE_CONTENT[selectedService].category}</span>
@@ -2971,10 +2800,10 @@ export default function ForeSecure() {
 
               <Reveal>
                 <Eyebrow>{SERVICE_CONTENT[selectedService].category}</Eyebrow>
-                <h1 className="fs-display" style={{ fontSize: "clamp(32px,4.4vw,52px)", fontWeight: 700, letterSpacing: "-.032em", marginTop: 18, lineHeight: 1.06, maxWidth: SERVICE_CONTENT[selectedService].hero ? 620 : 800 }}>
+                <h1 className="fs-display" style={{ fontSize: "clamp(32px,4.4vw,52px)", fontWeight: 700, letterSpacing: "-.032em", marginTop: 18, lineHeight: 1.06, maxWidth: SERVICE_CONTENT[selectedService].hero ? 620 : 800, color: T.ink }}>
                   {SERVICE_CONTENT[selectedService].title || selectedService}
                 </h1>
-                <p style={{ fontSize: 18.5, color: T.inkMid, marginTop: 20, lineHeight: 1.6, maxWidth: SERVICE_CONTENT[selectedService].hero ? 540 : 620 }}>
+                <p style={{ fontSize: 19, color: T.body, marginTop: 20, lineHeight: 1.62, maxWidth: SERVICE_CONTENT[selectedService].hero ? 540 : 620 }}>
                   {SERVICE_CONTENT[selectedService].summary}
                 </p>
               </Reveal>
@@ -3001,7 +2830,7 @@ export default function ForeSecure() {
                     <div className="fs-mono" style={{ fontSize: 10, letterSpacing: ".16em", textTransform: "uppercase", color: T.gold }}>
                       In development
                     </div>
-                    <p style={{ fontSize: 16.5, color: T.inkMid, lineHeight: 1.8, marginTop: 14 }}>
+                    <p style={{ fontSize: 17, color: T.body, lineHeight: 1.8, marginTop: 14 }}>
                       This page is still being written. In the meantime, an analyst can walk you
                       through how {selectedService} fits alongside the rest of the platform.
                     </p>
@@ -3009,7 +2838,7 @@ export default function ForeSecure() {
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
                     {(SERVICE_CONTENT[selectedService].body || []).map((p, i) => (
-                      <p key={i} style={{ fontSize: 16.5, color: T.inkMid, lineHeight: 1.82 }}>{p}</p>
+                      <p key={i} style={{ fontSize: 17, color: T.body, lineHeight: 1.82 }}>{p}</p>
                     ))}
 
                   </div>
@@ -3110,7 +2939,7 @@ export default function ForeSecure() {
                     </h3>
 
                     {SERVICE_CONTENT[selectedService].feature.blurb && (
-                      <p style={{ fontSize: 16.5, color: T.inkMid, marginTop: 16, lineHeight: 1.68 }}>
+                      <p style={{ fontSize: 16.5, color: T.body, marginTop: 16, lineHeight: 1.68 }}>
                         {SERVICE_CONTENT[selectedService].feature.blurb}
                       </p>
                     )}
@@ -3209,7 +3038,7 @@ export default function ForeSecure() {
                     </h3>
 
                     {sec.blurb && (
-                      <p style={{ fontSize: 16.5, color: T.inkMid, marginTop: 14, lineHeight: 1.62 }}>{sec.blurb}</p>
+                      <p style={{ fontSize: 16.5, color: T.body, marginTop: 14, lineHeight: 1.62 }}>{sec.blurb}</p>
                     )}
                   </Reveal>
 
