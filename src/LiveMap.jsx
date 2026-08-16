@@ -21,11 +21,13 @@ const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
 const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
 
 // Dark raster tiles, no API key, free for low volume.
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+// Light "positron" basemap — clean, readable, no API key. (previously used the dark basemap)
+const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 const TILE_ATTR =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
-const RISK_COLOR = (risk) => (risk === "HIGH" ? T.red : T.amber);
+const RISK_COLOR = (risk) =>
+  risk === "HIGH" ? T.riskHigh : risk === "MEDIUM" ? T.riskMed : T.riskLow;
 
 // A coordinate is usable only if it is a real number in range. Empty strings,
 // null, and undefined all coerce to 0 through Number(), so they are screened
@@ -76,15 +78,17 @@ function loadLeaflet() {
 /* A marker whose size and colour encode risk, with a CSS ping for HIGH. */
 function markerHtml(risk) {
   const c = RISK_COLOR(risk);
-  const size = risk === "HIGH" ? 16 : 12;
+  const size = risk === "HIGH" ? 16 : risk === "MEDIUM" ? 13 : 11;
   const ping =
     risk === "HIGH"
-      ? `<span style="position:absolute;inset:0;border-radius:50%;background:${c};opacity:.55;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
+      ? `<span style="position:absolute;inset:0;border-radius:50%;background:${c};opacity:.5;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
       : "";
+  // White ring + a soft dark drop-shadow so the pin sits crisply on the LIGHT
+  // basemap (a coloured glow, which suited dark tiles, washes out on light).
   return `
     <span style="position:relative;display:block;width:${size}px;height:${size}px">
       ${ping}
-      <span style="position:absolute;inset:0;border-radius:50%;background:${c};border:1.5px solid rgba(255,255,255,.75);box-shadow:0 0 10px ${c}"></span>
+      <span style="position:absolute;inset:0;border-radius:50%;background:${c};border:2px solid #fff;box-shadow:0 1px 4px rgba(15,40,80,.45)"></span>
     </span>`;
 }
 
@@ -209,7 +213,7 @@ export default function LiveMapPage({
         .fsm-canvas { width: 100%; height: 100%; background: ${T.void}; }
         .leaflet-container { background: ${T.void} !important; font-family: 'Inter', sans-serif; }
         .leaflet-control-attribution {
-          background: rgba(7,9,13,.82) !important; color: ${T.inkLow} !important;
+          background: rgba(255,255,255,.85) !important; color: ${T.inkLow} !important;
           font-size: 10px !important; border: none !important;
         }
         .leaflet-control-attribution a { color: ${T.inkMid} !important; }
@@ -234,7 +238,7 @@ export default function LiveMapPage({
               <span style={{ position: "absolute", inset: 0, borderRadius: "50%", background: T.red }} />
             </span>
             <span className="fs-mono" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: T.red, fontWeight: 500 }}>
-              Live location alerts
+              Live dashboard
             </span>
           </div>
           <h1 className="fs-display" style={{ fontSize: "clamp(30px,4vw,46px)", fontWeight: 700, letterSpacing: "-.03em", marginTop: 16, lineHeight: 1.08 }}>
@@ -304,7 +308,7 @@ export default function LiveMapPage({
 
       {/* --- filters --- */}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 20, alignItems: "center" }}>
-        {["ALL", "HIGH", "MEDIUM"].map((k) => (
+        {["ALL", "HIGH", "MEDIUM", "LOW"].map((k) => (
           <button key={k} onClick={() => setRiskFilter(k)} style={chip(riskFilter === k)}>
             {k === "ALL" ? <Layers size={13} /> : <span style={{ width: 7, height: 7, borderRadius: "50%", background: RISK_COLOR(k) }} />}
             {k === "ALL" ? "All risk" : k === "HIGH" ? "High only" : "Medium only"}

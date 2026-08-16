@@ -77,7 +77,7 @@ const THREAT_TERMS = new RegExp(
     // unrest / instability
     "riot", "protest(s|ers)?", "demonstration", "unrest", "coup", "martial law",
     "state of emergency", "curfew", "crackdown", "clashes?", "uprising",
-    "general strike",
+    "general strike", "tear ?gas", "water cannon", "baton charge",
     // India-specific local unrest & incidents — these are the words local
     // desks use for exactly the events national feeds miss (a city bandh, a
     // factory fire, communal trouble). Kept scoped enough to stay signal.
@@ -135,8 +135,23 @@ function classifyRisk(title) {
   if (!THREAT_TERMS.test(title)) return null;    // must be an actual threat
 
   // Within the survivors, grade severity for the badge colour.
+  // HIGH — mass-casualty / major-force events.
   const high = /earthquake|tsunami|explosion|bomb|terroris|mass shooting|missile|air ?strike|airstrike|invasion|coup|martial law|evacuat|wildfire|hurricane|cyclone|typhoon|volcan|death toll|dozens|mass casualt|hostage|siege|terremoto|atentado|explosi[oó]n|misil|evacuaci[oó]n|muertos/i;
-  return high.test(title) ? "HIGH" : "MEDIUM";
+  if (high.test(title)) return "HIGH";
+
+  // MEDIUM — serious but contained: active violence, real disruption, or an
+  // unrest word paired with a severity/scale signal. A bare "protest" without
+  // any escalation cue is minor and falls through to LOW below.
+  const mediumStrong = /killed|shooting|stabbing|\battack|building (fire|collapse)|factory fire|major fire|massive fire|blaze|gas leak|stampede|communal (clash|violence|tension)|lathi ?charge|\bbandh\b|hartal|flood|landslide|derail|outbreak|section 144|internet (shut|suspend)|curfew|lockdown/i;
+  const unrestWord = /riot|protest|clash|unrest|demonstration|strike/i;
+  const scaleSignal = /violen|injured|hurt|dead|tear ?gas|water cannon|arson|storm|thousands|hundreds|erupt|escalat|intensif|shut ?down/i;
+  if (mediumStrong.test(title) || (unrestWord.test(title) && scaleSignal.test(title))) return "MEDIUM";
+
+  // LOW — minor incidents worth noting but not acting on: minor tremors, small
+  // or early-stage unrest, warnings and advisories. These previously fell
+  // through as MEDIUM or were dropped; capturing them as LOW keeps the feed
+  // complete without inflating severity.
+  return "LOW";
 }
 
 // ---------------------------------------------------------------------------
@@ -523,14 +538,25 @@ const DIRECT_REGION_FEEDS = {
     "https://www.enca.com/rss",                      // South Africa
   ],
   AMERICAS: [
+    // US / Canada — wire + majors
     "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml",
     "https://www.theguardian.com/us-news/rss",
     "http://rss.cnn.com/rss/cnn_us.rss",
     "https://abcnews.go.com/abcnews/usheadlines",
+    "https://feeds.npr.org/1001/rss.xml",              // NPR national
+    "https://feeds.nbcnews.com/nbcnews/public/news",   // NBC
+    "https://www.cbc.ca/webfeed/rss/rss-topstories",   // CBC Canada
+    "https://globalnews.ca/feed/",                     // Global News Canada
+    "https://apnews.com/hub/us-news?utm_source=rss",   // AP US
+    // Latin America — regional + local
     "https://feeds.bbci.co.uk/news/world/latin_america/rss.xml",
     "https://www.theguardian.com/world/americas/rss",
     "https://feeds.bbci.co.uk/mundo/rss.xml",
-    "https://g1.globo.com/rss/g1/",
+    "https://g1.globo.com/rss/g1/",                    // Brazil
+    "https://www.eluniversal.com.mx/rss.xml",          // Mexico
+    "https://www.clarin.com/rss/lo-ultimo/",           // Argentina
+    "https://www.eltiempo.com/rss/colombia.xml",       // Colombia
+    "https://elcomercio.pe/arcio/rss/",                // Peru
   ],
 };
 
@@ -623,23 +649,36 @@ function sourceFromUrl(url) {
   }
 }
 async function fetchFeed(url) {
+  // Per-feed timeout is essential: all feeds are fetched with Promise.all, so
+  // without it a single dead or slow feed would stall the entire /api/news
+  // response until the platform kills the function — the user sees an endless
+  // "Connecting to the feed...". 6s is generous for RSS; a feed slower than
+  // that is treated as absent (returns []) and the rest proceed.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; ForeSecureBot/1.0)" },
+      signal: ctrl.signal,
     });
     if (!res.ok) return [];
     const xml = await res.text();
     return parseRSS(xml).map((item) => ({ ...item, source: sourceFromUrl(url) }));
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 // USGS returns GeoJSON, not RSS — its own small fetch+map.
 async function fetchEarthquakes() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
   try {
     const res = await fetch(USGS_FEED, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; ForeSecureBot/1.0)" },
+      signal: ctrl.signal,
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -662,8 +701,8 @@ async function fetchEarthquakes() {
           url: p.url || "https://earthquake.usgs.gov/",
           source: "USGS",
           _ts: p.time || Date.now(),
-          // magnitude drives severity: 6.0+ is HIGH, 4.5–5.9 MEDIUM
-          risk: mag >= 6.0 ? "HIGH" : "MEDIUM",
+          // magnitude drives severity: 6.0+ HIGH, 5.0-5.9 MEDIUM, 4.5-4.9 LOW
+          risk: mag >= 6.0 ? "HIGH" : mag >= 5.0 ? "MEDIUM" : "LOW",
           tag: "Earthquake",
           mag,
           lat,
@@ -674,6 +713,8 @@ async function fetchEarthquakes() {
       .filter(Boolean);
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -803,7 +844,13 @@ export default async function handler(req, res) {
     }
     all.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 
-    res.setHeader("Cache-Control", "s-maxage=90, stale-while-revalidate=60");
+    // Cache strategy tuned so users almost never wait on the ~88-feed fetch:
+    //   s-maxage=120        — a fresh response is reused for 2 minutes
+    //   stale-while-revalidate=600 — for 10 more minutes, the (stale) cached
+    //     copy is served INSTANTLY while a fresh fetch runs in the background.
+    // Net effect: the slow multi-feed fetch happens out of band, and visitors
+    // get an immediate response almost every time rather than waiting for it.
+    res.setHeader("Cache-Control", "s-maxage=120, stale-while-revalidate=600");
     res.status(200).json({
       all: all.slice(0, 30),
       regions,

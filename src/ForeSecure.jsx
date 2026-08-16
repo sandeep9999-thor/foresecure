@@ -520,6 +520,14 @@ function RevealWords({ text, className, style, delay = 0, stagger = 55 }) {
 }
 
 /* An eyebrow that means something: a live status lamp + a label. */
+// Maps a risk tier to its badge + card-tint colours. One source of truth so
+// every card, badge, and view stays consistent. LOW is the new third tier.
+function riskStyle(risk) {
+  if (risk === "HIGH")   return { fg: T.riskHigh, bg: T.riskHighBg, bd: T.riskHighBd };
+  if (risk === "MEDIUM") return { fg: T.riskMed,  bg: T.riskMedBg,  bd: T.riskMedBd  };
+  return { fg: T.riskLow, bg: T.riskLowBg, bd: T.riskLowBd }; // LOW (default)
+}
+
 function Eyebrow({ children, tone = "gold", live = false }) {
   const c = tone === "red" ? T.red : T.gold;
   return (
@@ -1098,7 +1106,7 @@ function LocationModal({ data, onClose }) {
           <button onClick={onClose} className="fs-icon-btn" aria-label="Close"><X size={19} /></button>
         </div>
         {mapSrc ? (
-          <iframe title="Article location" src={mapSrc} width="100%" height="290" style={{ border: 0, display: "block", filter: "invert(.92) hue-rotate(180deg) saturate(.7)" }} loading="lazy" />
+          <iframe title="Article location" src={mapSrc} width="100%" height="290" style={{ border: 0, display: "block" }} loading="lazy" />
         ) : (
           <div style={{ padding: "48px 24px", textAlign: "center", color: T.inkLow, fontSize: 13.5 }}>
             <MapPinned size={28} style={{ marginBottom: 10 }} />
@@ -1347,6 +1355,7 @@ export default function ForeSecure() {
   const [page, setPage] = useState("home"); // home | alerts | livemap | service | briefing | leads | history
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertRegionFilter, setAlertRegionFilter] = useState("ALL");
+  const [alertRiskFilter, setAlertRiskFilter] = useState("ALL");
   const [specialAdvisories, setSpecialAdvisories] = useState([]);
   const [advisoryModalOpen, setAdvisoryModalOpen] = useState(false);
   const [advisoryPassword, setAdvisoryPassword] = useState("");
@@ -1604,6 +1613,8 @@ export default function ForeSecure() {
 
   const activeCount = dedupedAlerts.length;
   const highCount = dedupedAlerts.filter((a) => a.risk === "HIGH").length;
+  const mediumCount = dedupedAlerts.filter((a) => a.risk === "MEDIUM").length;
+  const lowCount = dedupedAlerts.filter((a) => a.risk === "LOW").length;
 
   /* ------------------------------------------------------------------ view */
   return (
@@ -2457,13 +2468,13 @@ export default function ForeSecure() {
                 <Reveal key={item.url} delay={i * 90} from="up">
                   <button onClick={() => { setSelectedAlert(item); setPage("alerts"); window.scrollTo({ top: 0 }); }}
                     className="fs-card fs-card--hover"
-                    style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+                    style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span className="fs-mono" style={{
                         fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
-                        color: item.risk === "HIGH" ? T.red : T.amber,
-                        background: item.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
-                        border: `1px solid ${item.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                        color: riskStyle(item.risk).fg,
+                        background: riskStyle(item.risk).bg,
+                        border: `1px solid ${riskStyle(item.risk).bd}`,
                         padding: "3px 8px", borderRadius: 4,
                       }}>{item.risk}</span>
                       <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
@@ -2482,7 +2493,7 @@ export default function ForeSecure() {
                 <div className="fs-card" style={{ padding: 30, gridColumn: "1 / -1", textAlign: "center" }}>
                   <Radio size={22} color={T.inkLow} style={{ marginBottom: 10 }} />
                   <p style={{ fontSize: 14, color: T.inkMid }}>
-                    {newsLoading ? "Connecting to the feed…" : newsError ? newsError : "No high or medium-risk events active. The desk is quiet."}
+                    {newsLoading ? "Connecting to the feed…" : newsError ? newsError : "No active events right now. The desk is quiet."}
                   </p>
                 </div>
               )}
@@ -2522,7 +2533,7 @@ export default function ForeSecure() {
                     </h1>
                     {activeCount > 0 && (
                       <p style={{ fontSize: 16, color: T.ink, marginTop: 14, fontWeight: 500 }}>
-                        <strong style={{ fontWeight: 700 }}>{activeCount}</strong> events on watch · <span style={{ color: T.red, fontWeight: 700 }}>{highCount} high risk</span>
+                        <strong style={{ fontWeight: 700 }}>{activeCount}</strong> events on watch · <span style={{ color: T.riskHigh, fontWeight: 700 }}>{highCount} high</span> · <span style={{ color: T.riskMed, fontWeight: 700 }}>{mediumCount} medium</span> · <span style={{ color: T.riskLow, fontWeight: 700 }}>{lowCount} low</span>
                       </p>
                     )}
                   </div>
@@ -2572,6 +2583,35 @@ export default function ForeSecure() {
                 </button>
               </div>
 
+              {/* Risk-tier filter — Low/Medium/High, plus All. Hidden in the
+                  Special-advisory view, which has its own list. Each button
+                  carries its tier's colour so the filter reads at a glance. */}
+              {alertRegionFilter !== "SPECIAL" && (
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+                  {[
+                    { key: "ALL", label: "All levels", fg: T.inkMid, bg: T.goldWash, bd: T.goldDim, activeFg: T.gold },
+                    { key: "HIGH", label: `High${highCount ? ` · ${highCount}` : ""}`, ...riskStyle("HIGH") },
+                    { key: "MEDIUM", label: `Medium${mediumCount ? ` · ${mediumCount}` : ""}`, ...riskStyle("MEDIUM") },
+                    { key: "LOW", label: `Low${lowCount ? ` · ${lowCount}` : ""}`, ...riskStyle("LOW") },
+                  ].map((r) => {
+                    const on = alertRiskFilter === r.key;
+                    return (
+                      <button key={r.key} onClick={() => setAlertRiskFilter(r.key)}
+                        style={{
+                          fontFamily: "inherit",
+                          background: on ? r.bg : "transparent",
+                          color: on ? (r.activeFg || r.fg) : T.inkMid,
+                          border: `1px solid ${on ? r.bd : T.ridge}`,
+                          borderRadius: 40, padding: "7px 15px", fontSize: 12.5, fontWeight: 600,
+                          cursor: "pointer", transition: "all .2s",
+                        }}>
+                        {r.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {alertRegionFilter === "SPECIAL" ? (
                 <>
                   <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 22 }}>
@@ -2588,9 +2628,9 @@ export default function ForeSecure() {
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", paddingRight: 30 }}>
                               <span className="fs-mono" style={{
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
-                                color: item.risk === "HIGH" ? T.red : T.amber,
-                                background: item.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
-                                border: `1px solid ${item.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                                color: riskStyle(item.risk).fg,
+                                background: riskStyle(item.risk).bg,
+                                border: `1px solid ${riskStyle(item.risk).bd}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.incidentType}</span>
@@ -2627,16 +2667,17 @@ export default function ForeSecure() {
                   <div className="fs-g3" style={{ marginTop: 30 }}>
                     {dedupedAlerts
                       .filter((a) => alertRegionFilter === "ALL" || a.region === alertRegionFilter)
+                      .filter((a) => alertRiskFilter === "ALL" || a.risk === alertRiskFilter)
                       .map((item, i) => (
                         <Reveal key={item.url} delay={Math.min(i, 8) * 55}>
                           <button onClick={() => setSelectedAlert(item)} className="fs-card fs-card--hover"
-                            style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+                            style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <span className="fs-mono" style={{
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
-                                color: item.risk === "HIGH" ? T.red : T.amber,
-                                background: item.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
-                                border: `1px solid ${item.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                                color: riskStyle(item.risk).fg,
+                                background: riskStyle(item.risk).bg,
+                                border: `1px solid ${riskStyle(item.risk).bd}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
@@ -2658,7 +2699,7 @@ export default function ForeSecure() {
                         {newsLoading ? "Connecting to the feed…" : newsError ? "Feed unreachable" : "The desk is quiet."}
                       </p>
                       <p style={{ fontSize: 13.5, color: T.inkMid, marginTop: 6 }}>
-                        {newsLoading ? "This takes a few seconds." : newsError ? "Retrying automatically every 90 seconds." : "No high or medium-risk events are active right now."}
+                        {newsLoading ? "This takes a few seconds." : newsError ? "Retrying automatically every 90 seconds." : "No active events right now."}
                       </p>
                       {newsError && <button onClick={loadNews} className="fs-btn-ghost" style={{ marginTop: 20 }}><RefreshCw size={14} /> Retry now</button>}
                     </div>
@@ -2673,14 +2714,14 @@ export default function ForeSecure() {
                 <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> All alerts
               </button>
 
-              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh" }}>
+              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh", background: riskStyle(selectedAlert.risk).bg, borderColor: riskStyle(selectedAlert.risk).bd }}>
                 <div style={{ padding: "34px 36px", display: "flex", flexDirection: "column", overflowY: "auto" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span className="fs-mono" style={{
                       fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
-                      color: selectedAlert.risk === "HIGH" ? T.red : T.amber,
-                      background: selectedAlert.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
-                      border: `1px solid ${selectedAlert.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                      color: riskStyle(selectedAlert.risk).fg,
+                      background: T.panel,
+                      border: `1px solid ${riskStyle(selectedAlert.risk).bd}`,
                       padding: "3px 8px", borderRadius: 4,
                     }}>{selectedAlert.risk} RISK</span>
                     <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{selectedAlert.tag || selectedAlert.incidentType}</span>
@@ -2731,7 +2772,7 @@ export default function ForeSecure() {
                     <iframe title="Alert location"
                       src={`https://www.google.com/maps?q=${selectedAlert.location.lat},${selectedAlert.location.lng}&z=8&output=embed`}
                       width="100%" height="100%"
-                      style={{ border: 0, display: "block", minHeight: 340, filter: "invert(.92) hue-rotate(180deg) saturate(.7)" }}
+                      style={{ border: 0, display: "block", minHeight: 340 }}
                       loading="lazy" />
                   ) : (
                     <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: T.inkLow, fontSize: 13.5, padding: 40, textAlign: "center" }}>
