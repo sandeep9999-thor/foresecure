@@ -74,19 +74,39 @@ function loadLeaflet() {
   return leafletPromise;
 }
 
-/* A marker whose size and colour encode risk, with a CSS ping for HIGH.
-   White ring + soft dark shadow so pins sit crisply on the light basemap. */
-function markerHtml(risk) {
+// Category → simple white SVG glyph (drawn inside the coloured pin). Kept as
+// minimal stroke icons so they read at ~30px. Falls back to a dot for unknown.
+function categoryGlyph(tag) {
+  const t = (tag || "").toLowerCase();
+  if (t.includes("earthquake"))
+    return '<path d="M2 12h3l2-5 3 10 3-13 2 8h5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  if (t.includes("weather"))
+    return '<path d="M6 15a4 4 0 0 1 .5-8 5 5 0 0 1 9.5 1.5A3.5 3.5 0 0 1 15 15z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>';
+  if (t.includes("security"))
+    return '<path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>';
+  if (t.includes("disruption"))
+    return '<path d="M13 3L4 14h6l-1 7 9-11h-6z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>';
+  if (t.includes("health"))
+    return '<path d="M12 5v14M5 12h14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
+  // Crisis / default — a warning triangle
+  return '<path d="M12 4l9 16H3z M12 10v4 M12 17v.5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+}
+
+/* A pin: a coloured circle (colour = risk tier) holding a white category icon,
+   with a CSS ping ring for HIGH. Sized so the icon reads clearly. */
+function markerHtml(risk, tag) {
   const c = RISK_COLOR(risk);
-  const size = risk === "HIGH" ? 16 : risk === "MEDIUM" ? 13 : 11;
+  const d = risk === "HIGH" ? 34 : risk === "MEDIUM" ? 30 : 26;
   const ping =
     risk === "HIGH"
-      ? `<span style="position:absolute;inset:0;border-radius:50%;background:${c};opacity:.5;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
+      ? `<span style="position:absolute;inset:-4px;border-radius:50%;background:${c};opacity:.4;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
       : "";
   return `
-    <span style="position:relative;display:block;width:${size}px;height:${size}px">
+    <span style="position:relative;display:flex;align-items:center;justify-content:center;width:${d}px;height:${d}px">
       ${ping}
-      <span style="position:absolute;inset:0;border-radius:50%;background:${c};border:2px solid #fff;box-shadow:0 1px 4px rgba(15,40,80,.45)"></span>
+      <span style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:${c};border:2px solid #fff;box-shadow:0 2px 6px rgba(15,40,80,.4)">
+        <svg viewBox="0 0 24 24" width="${Math.round(d * 0.56)}" height="${Math.round(d * 0.56)}">${categoryGlyph(tag)}</svg>
+      </span>
     </span>`;
 }
 
@@ -176,11 +196,12 @@ export default function LiveMapPage({
       const lat = coord(a.location.lat, 90);
       const lng = coord(a.location.lng, 180);
       if (lat === null || lng === null) return;
+      const size = a.risk === "HIGH" ? 34 : a.risk === "MEDIUM" ? 30 : 26;
       const icon = L.divIcon({
-        html: markerHtml(a.risk),
+        html: markerHtml(a.risk, a.tag),
         className: "fsm-marker",
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
       });
       const marker = L.marker([lat, lng], { icon, riseOnHover: true })
         .addTo(mapObj.current)
@@ -348,13 +369,16 @@ export default function LiveMapPage({
           <div style={{ flex: 1, overflowY: "auto" }}>
             {visible.map((a) => {
               const on = selected && (selected.url || selected.id) === (a.url || a.id);
+              // Whole-box tint by risk tier, matching the alert cards.
+              const bg = a.risk === "HIGH" ? T.riskHighBg : a.risk === "MEDIUM" ? T.riskMedBg : T.riskLowBg;
+              const bd = a.risk === "HIGH" ? T.riskHighBd : a.risk === "MEDIUM" ? T.riskMedBd : T.riskLowBd;
               return (
                 <button key={a.url || a.id} onClick={() => focus(a)}
                   style={{
                     display: "block", width: "100%", textAlign: "left", padding: "14px 16px",
-                    background: on ? T.goldWash : "transparent", border: "none",
+                    background: bg, border: "none",
                     borderBottom: `1px solid ${T.ridge}`, cursor: "pointer", fontFamily: "inherit",
-                    borderLeft: `2px solid ${on ? T.gold : "transparent"}`, transition: "background .18s",
+                    borderLeft: `3px solid ${on ? RISK_COLOR(a.risk) : bd}`, transition: "background .18s",
                   }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ width: 7, height: 7, borderRadius: "50%", background: RISK_COLOR(a.risk), flexShrink: 0 }} />

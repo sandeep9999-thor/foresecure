@@ -4,6 +4,7 @@ import {
   MapPin, Clock, CheckCircle2, Menu, X, Mail, Globe2, Lock,
   Newspaper, MoreHorizontal, ChevronRight, ChevronDown, RefreshCw,
   MapPinned, ExternalLink, Flag, Megaphone, Plus, Trash2, Radio, Layers,
+  Languages,
   Image as ImageIcon,
 } from "lucide-react";
 import {
@@ -522,6 +523,118 @@ function RevealWords({ text, className, style, delay = 0, stagger = 55 }) {
 /* An eyebrow that means something: a live status lamp + a label. */
 // Maps a risk tier to its badge + card-tint colours. One source of truth so
 // every card, badge, and view stays consistent. LOW is the new third tier.
+// --- lightweight non-English detection + inline translation --------------
+// Detection is a heuristic, not a language model: non-Latin scripts are
+// unambiguous, and for Latin-script languages we look for function words and
+// accented characters common in es/pt/fr/it/de but rare in English. Good
+// enough to decide whether to OFFER a Translate button; the actual translation
+// is done by a free API on click.
+const NON_LATIN = /[\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0900-\u097F\u0E00-\u0E7F]/;
+const FOREIGN_HINTS = /\b(el|la|los|las|un|una|del|para|con|por|que|más|não|são|com|uma|governo|ataque|após|le|les|des|une|pour|avec|dans|est|été|où|ville|contre|der|die|das|und|für|mit|ist|von|città|della|che|per|governo|attacco)\b|[ñçãõáéíóúâêôàèìòùäöüß]/i;
+
+function isLikelyNonEnglish(text = "") {
+  if (!text) return false;
+  if (NON_LATIN.test(text)) return true;
+  // Count foreign hints; a couple is enough on a short headline.
+  const hits = (text.match(FOREIGN_HINTS) || []).length;
+  return hits >= 2;
+}
+
+// Translate via MyMemory — free, no API key, generous for low volume. Returns
+// the translated string, or throws so the caller can fall back gracefully.
+async function translateToEnglish(text) {
+  const url =
+    "https://api.mymemory.translated.net/get?q=" +
+    encodeURIComponent(text.slice(0, 480)) +
+    "&langpair=autodetect|en";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("translate failed");
+  const data = await res.json();
+  const out = data && data.responseData && data.responseData.translatedText;
+  if (!out || typeof out !== "string") throw new Error("no translation");
+  return out;
+}
+
+// Small hook that manages the translate button state for one piece of text.
+function useTranslation(original) {
+  const [state, setState] = React.useState("idle"); // idle | loading | done | error
+  const [text, setText] = React.useState(original);
+  // Reset if the source text changes (e.g. feed refresh reused the component).
+  React.useEffect(() => { setText(original); setState("idle"); }, [original]);
+
+  async function run() {
+    if (state === "loading" || state === "done") return;
+    setState("loading");
+    try {
+      const t = await translateToEnglish(original);
+      setText(t);
+      setState("done");
+    } catch {
+      setState("error");
+    }
+  }
+  return { text, state, run, canTranslate: isLikelyNonEnglish(original) };
+}
+
+// Renders a headline and, only when it looks non-English, a small "Translate"
+// button that swaps the text to English in place. Used in alert cards.
+function TranslatableTitle({ title, style }) {
+  const { text, state, run, canTranslate } = useTranslation(title);
+  return (
+    <>
+      <h3 className="fs-display" style={style}>{text}</h3>
+      {canTranslate && state !== "done" && (
+        <button
+          onClick={(e) => { e.stopPropagation(); run(); }}
+          style={{
+            marginTop: 8, display: "inline-flex", alignItems: "center", gap: 5,
+            background: "transparent", border: `1px solid ${T.ridge}`, borderRadius: 20,
+            padding: "3px 10px", fontSize: 11, fontWeight: 600, color: T.gold,
+            cursor: state === "loading" ? "default" : "pointer", fontFamily: "inherit",
+          }}>
+          <Languages size={12} />
+          {state === "loading" ? "Translating…" : state === "error" ? "Try again" : "Translate"}
+        </button>
+      )}
+      {state === "done" && (
+        <span style={{ marginTop: 6, display: "inline-block", fontSize: 10.5, color: T.inkLow, fontStyle: "italic" }}>
+          Translated to English
+        </span>
+      )}
+    </>
+  );
+}
+
+// Larger translatable title for the alert detail page (uses an h2).
+function DetailTitle({ title }) {
+  const { text, state, run, canTranslate } = useTranslation(title);
+  return (
+    <>
+      <h2 className="fs-display" style={{ fontSize: 26, fontWeight: 700, marginTop: 18, lineHeight: 1.28, letterSpacing: "-.025em" }}>
+        {text}
+      </h2>
+      {canTranslate && state !== "done" && (
+        <button
+          onClick={run}
+          style={{
+            marginTop: 12, display: "inline-flex", alignItems: "center", gap: 6,
+            background: T.panel, border: `1px solid ${T.ridge}`, borderRadius: 20,
+            padding: "5px 13px", fontSize: 12, fontWeight: 600, color: T.gold,
+            cursor: state === "loading" ? "default" : "pointer", fontFamily: "inherit",
+          }}>
+          <Languages size={13} />
+          {state === "loading" ? "Translating…" : state === "error" ? "Try again" : "Translate to English"}
+        </button>
+      )}
+      {state === "done" && (
+        <span style={{ marginTop: 10, display: "inline-block", fontSize: 11.5, color: T.inkLow, fontStyle: "italic" }}>
+          Translated to English
+        </span>
+      )}
+    </>
+  );
+}
+
 function riskStyle(risk) {
   if (risk === "HIGH")   return { fg: T.riskHigh, bg: T.riskHighBg, bd: T.riskHighBd };
   if (risk === "MEDIUM") return { fg: T.riskMed,  bg: T.riskMedBg,  bd: T.riskMedBd  };
@@ -2480,7 +2593,7 @@ export default function ForeSecure() {
                       <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
                       <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
                     </div>
-                    <h3 className="fs-display" style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }}>{item.title}</h3>
+                    <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
                     <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
                       {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                       {item.location ? item.location.name : item.source}
@@ -2636,7 +2749,7 @@ export default function ForeSecure() {
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.incidentType}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{timeAgo(item.publishedAt)}</span>
                             </div>
-                            <h3 className="fs-display" style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }}>{item.title}</h3>
+                            <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
                             <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
                               {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                               {item.location ? item.location.name : item.source}
@@ -2683,7 +2796,7 @@ export default function ForeSecure() {
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
                             </div>
-                            <h3 className="fs-display" style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }}>{item.title}</h3>
+                            <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
                             <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
                               {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                               {item.location ? item.location.name : item.source}
@@ -2727,9 +2840,7 @@ export default function ForeSecure() {
                     <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{selectedAlert.tag || selectedAlert.incidentType}</span>
                   </div>
 
-                  <h2 className="fs-display" style={{ fontSize: 26, fontWeight: 700, marginTop: 18, lineHeight: 1.28, letterSpacing: "-.025em" }}>
-                    {selectedAlert.title}
-                  </h2>
+                  <DetailTitle title={selectedAlert.title} />
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 9, marginTop: 20, fontSize: 13.5, color: T.inkMid }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}><Clock size={14} color={T.inkLow} /> Reported {timeAgo(selectedAlert.publishedAt)}</div>
