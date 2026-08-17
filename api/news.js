@@ -274,6 +274,16 @@ const PLACES = [
 
   // ---------- EMEA ----------
   { name: "London", region: "EMEA", lat: 51.5072, lng: -0.1276 },
+  { name: "Ankara", region: "EMEA", lat: 39.9334, lng: 32.8597 },
+  { name: "Jeddah", region: "EMEA", lat: 21.4858, lng: 39.1925 },
+  { name: "Alexandria", region: "EMEA", lat: 31.2001, lng: 29.9187 },
+  { name: "Accra", region: "EMEA", lat: 5.6037, lng: -0.1870 },
+  { name: "Amsterdam", region: "EMEA", lat: 52.3676, lng: 4.9041 },
+  { name: "Warsaw", region: "EMEA", lat: 52.2297, lng: 21.0122 },
+  { name: "Lisbon", region: "EMEA", lat: 38.7223, lng: -9.1393 },
+  { name: "Milan", region: "EMEA", lat: 45.4642, lng: 9.1900 },
+  { name: "Doha", region: "EMEA", lat: 25.2854, lng: 51.5310 },
+  { name: "Amman", region: "EMEA", lat: 31.9454, lng: 35.9284 },
   { name: "Manchester", region: "EMEA", lat: 53.4808, lng: -2.2426 },
   { name: "United Kingdom", region: "EMEA", lat: 55.3781, lng: -3.4360 },
   { name: "Paris", region: "EMEA", lat: 48.8566, lng: 2.3522 },
@@ -536,6 +546,30 @@ const DIRECT_REGION_FEEDS = {
     "https://mg.co.za/feed/",                        // Mail & Guardian (SA)
     "https://www.premiumtimesng.com/feed",           // Nigeria
     "https://www.enca.com/rss",                      // South Africa
+    // --- additional EMEA sources with working RSS ---
+    // Europe
+    "https://www.lemonde.fr/en/rss/une.xml",         // Le Monde (English)
+    "https://www.ansa.it/english/english_rss.xml",   // ANSA (Italy, English)
+    "https://efe.com/en/feed/",                      // EFE (Spain, English)
+    "https://feeds.nos.nl/nosnieuwsalgemeen",        // NOS (Netherlands)
+    "https://www.rtbf.be/site-media/rss/rtbfinfo.xml", // RTBF (Belgium)
+    "https://www.pap.pl/en/rss.xml",                 // PAP (Poland, English)
+    // Middle East / Turkey
+    "https://www.aa.com.tr/en/rss/default?cat=live", // Anadolu Agency (Turkey)
+    "https://www.thenationalnews.com/rss",           // The National (UAE)
+    "https://www.arabnews.com/rss.xml",              // Arab News (Saudi/Gulf)
+    "https://today.lorientlejour.com/feed",          // L'Orient Today (Lebanon)
+    "https://english.ahram.org.eg/rss.aspx",         // Ahram Online (Egypt)
+    "https://www.ynetnews.com/Integration/StoryRss3082.xml", // Ynet (Israel)
+    // Africa
+    "https://www.africanews.com/feed/rss",           // Africanews (pan-African)
+    "https://www.news24.com/news24/rss",             // News24 (South Africa)
+    "https://nation.africa/kenya/rss",               // Nation (Kenya)
+    "https://www.channelstv.com/feed/",              // Channels TV (Nigeria)
+    "https://punchng.com/feed/",                     // Punch (Nigeria)
+    "https://citinewsroom.com/feed/",                // Citi Newsroom (Ghana)
+    "https://addisstandard.com/feed/",               // Addis Standard (Ethiopia)
+    "https://www.ukrinform.net/rss/block-lastnews",  // Ukrinform (Ukraine)
   ],
   AMERICAS: [
     // US / Canada — wire + majors
