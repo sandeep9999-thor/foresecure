@@ -8,23 +8,15 @@ import { T } from "./theme";
 /* ===========================================================================
    LiveMapPage — every geolocated alert on one world map.
 
-   Leaflet is loaded from a CDN at runtime rather than bundled, so this file
-   adds no npm dependency and no build step. If the CDN is unreachable the
-   page degrades to the list view instead of showing a broken map.
+   Leaflet is loaded at runtime from a CDN (no npm dependency, no build step,
+   no API key, no billing). It plots many custom-coloured pins on free
+   OpenStreetMap tiles and zooms to street level. If the CDN is unreachable,
+   the page degrades to the list view instead of showing a broken map.
 
    Honest by design: alerts whose headline never matched the gazetteer have
    no coordinates and cannot be plotted. Rather than hide them, the page
    counts them and offers them in a separate "not on the map" drawer.
    =========================================================================== */
-
-const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-
-// Dark raster tiles, no API key, free for low volume.
-// Light "positron" basemap — clean, readable, no API key. (previously used the dark basemap)
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
-const TILE_ATTR =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
 const RISK_COLOR = (risk) =>
   risk === "HIGH" ? T.riskHigh : risk === "MEDIUM" ? T.riskMed : T.riskLow;
@@ -51,20 +43,27 @@ function isPlottable(loc) {
   return Boolean(loc) && coord(loc.lat, 90) !== null && coord(loc.lng, 180) !== null;
 }
 
-/* Loads Leaflet once and resolves with the global L. */
+/* Loads Leaflet once from a CDN and resolves with the global L. No npm
+   dependency, no build step, no API key, no billing — free OpenStreetMap
+   tiles. If the CDN is unreachable the page degrades to the list view. */
+const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+// Light "positron" basemap — clean and readable, free, no key.
+const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+const TILE_ATTR =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+
 let leafletPromise = null;
 function loadLeaflet() {
   if (leafletPromise) return leafletPromise;
   leafletPromise = new Promise((resolve, reject) => {
     if (window.L) return resolve(window.L);
-
     if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = LEAFLET_CSS;
       document.head.appendChild(link);
     }
-
     const script = document.createElement("script");
     script.src = LEAFLET_JS;
     script.async = true;
@@ -75,7 +74,8 @@ function loadLeaflet() {
   return leafletPromise;
 }
 
-/* A marker whose size and colour encode risk, with a CSS ping for HIGH. */
+/* A marker whose size and colour encode risk, with a CSS ping for HIGH.
+   White ring + soft dark shadow so pins sit crisply on the light basemap. */
 function markerHtml(risk) {
   const c = RISK_COLOR(risk);
   const size = risk === "HIGH" ? 16 : risk === "MEDIUM" ? 13 : 11;
@@ -83,8 +83,6 @@ function markerHtml(risk) {
     risk === "HIGH"
       ? `<span style="position:absolute;inset:0;border-radius:50%;background:${c};opacity:.5;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
       : "";
-  // White ring + a soft dark drop-shadow so the pin sits crisply on the LIGHT
-  // basemap (a coloured glow, which suited dark tiles, washes out on light).
   return `
     <span style="position:relative;display:block;width:${size}px;height:${size}px">
       ${ping}
@@ -102,7 +100,7 @@ export default function LiveMapPage({
 }) {
   const mapRef = useRef(null);
   const mapObj = useRef(null);
-  const layerRef = useRef(null);
+  const markersRef = useRef([]);
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -141,18 +139,26 @@ export default function LiveMapPage({
           center: [20, 10],
           zoom: 2,
           minZoom: 2,
-          maxZoom: 12,
+          maxZoom: 19,            // full zoom to street level (the fix)
+          zoomControl: true,
           worldCopyJump: true,
-          zoomControl: false,
           attributionControl: true,
         });
-        L.tileLayer(TILE_URL, { attribution: TILE_ATTR, subdomains: "abcd" }).addTo(map);
         L.control.zoom({ position: "bottomright" }).addTo(map);
+        map.zoomControl.remove(); // remove the default top-left one; keep bottom-right
+        L.tileLayer(TILE_URL, {
+          attribution: TILE_ATTR,
+          subdomains: "abcd",
+          maxZoom: 19,
+        }).addTo(map);
         mapObj.current = map;
-        layerRef.current = L.layerGroup().addTo(map);
+        markersRef.current = [];
         setReady(true);
       })
-      .catch(() => !cancelled && setMapError("The map library could not be loaded."));
+      .catch(() => {
+        if (cancelled) return;
+        setMapError("The map could not be loaded.");
+      });
     return () => {
       cancelled = true;
     };
@@ -161,8 +167,10 @@ export default function LiveMapPage({
   /* --- redraw markers whenever the visible set changes --- */
   useEffect(() => {
     const L = window.L;
-    if (!ready || !L || !layerRef.current) return;
-    layerRef.current.clearLayers();
+    if (!ready || !L || !mapObj.current) return;
+    // clear old markers
+    (markersRef.current || []).forEach((m) => m.remove());
+    markersRef.current = [];
 
     visible.forEach((a) => {
       const lat = coord(a.location.lat, 90);
@@ -171,12 +179,13 @@ export default function LiveMapPage({
       const icon = L.divIcon({
         html: markerHtml(a.risk),
         className: "fsm-marker",
-        iconSize: a.risk === "HIGH" ? [16, 16] : [12, 12],
-        iconAnchor: a.risk === "HIGH" ? [8, 8] : [6, 6],
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
       });
-      L.marker([lat, lng], { icon, riseOnHover: true })
-        .addTo(layerRef.current)
+      const marker = L.marker([lat, lng], { icon, riseOnHover: true })
+        .addTo(mapObj.current)
         .on("click", () => setSelected(a));
+      markersRef.current.push(marker);
     });
   }, [ready, visible]);
 
@@ -185,12 +194,19 @@ export default function LiveMapPage({
     setSelected(a);
     const map = mapObj.current;
     if (map && a.location) {
-      map.flyTo([coord(a.location.lat, 90), coord(a.location.lng, 180)], 6, { duration: 0.8 });
+      const lat = coord(a.location.lat, 90);
+      const lng = coord(a.location.lng, 180);
+      if (lat !== null && lng !== null) {
+        map.flyTo([lat, lng], 8, { duration: 0.8 });
+      }
     }
   }
 
   function resetView() {
-    mapObj.current?.flyTo([20, 10], 2, { duration: 0.7 });
+    const map = mapObj.current;
+    if (map) {
+      map.flyTo([20, 10], 2, { duration: 0.8 });
+    }
     setSelected(null);
   }
 
@@ -311,7 +327,7 @@ export default function LiveMapPage({
         {["ALL", "HIGH", "MEDIUM", "LOW"].map((k) => (
           <button key={k} onClick={() => setRiskFilter(k)} style={chip(riskFilter === k)}>
             {k === "ALL" ? <Layers size={13} /> : <span style={{ width: 7, height: 7, borderRadius: "50%", background: RISK_COLOR(k) }} />}
-            {k === "ALL" ? "All risk" : k === "HIGH" ? "High only" : "Medium only"}
+            {k === "ALL" ? "All risk" : k === "HIGH" ? "High only" : k === "MEDIUM" ? "Medium only" : "Low only"}
           </button>
         ))}
         <button onClick={resetView} style={{ ...chip(false), marginLeft: "auto" }}>
