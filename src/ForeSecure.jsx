@@ -641,6 +641,16 @@ function riskStyle(risk) {
   return { fg: T.riskLow, bg: T.riskLowBg, bd: T.riskLowBd }; // LOW (default)
 }
 
+// The alert cards use BOLD fills (great for quick scanning). The detail page
+// holds much more reading text, where a fully bold panel would fight the copy —
+// so it gets a soft tint of the same hue instead: enough to signal the risk,
+// light enough to read paragraphs on.
+function riskDetailBg(risk) {
+  if (risk === "HIGH")   return "rgba(232,86,78,0.12)";
+  if (risk === "MEDIUM") return "rgba(242,145,61,0.14)";
+  return "rgba(244,196,48,0.16)"; // LOW
+}
+
 function Eyebrow({ children, tone = "gold", live = false }) {
   const c = tone === "red" ? T.red : T.gold;
   return (
@@ -1792,6 +1802,52 @@ export default function ForeSecure() {
           box-shadow: 0 6px 12px ${T.shadow}, 0 24px 56px -12px ${T.shadowHi};
         }
 
+        /* HIGH-risk cards pulse strongly to demand attention — a bright,
+           expanding red glow plus a brightening border and a subtle fill flash.
+           Faster and more pronounced than a gentle breathe, but still an
+           ease-in-out pulse (not a jarring on/off strobe). */
+        .fs-card--high {
+          animation: fs-high-pulse 1.1s ease-in-out infinite;
+          border-color: ${T.red} !important;
+        }
+        .fs-card--high:hover { animation: none; }
+        @keyframes fs-high-pulse {
+          0%, 100% {
+            box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow},
+                        0 0 0 0 rgba(212,42,60,0.65), 0 0 18px 2px rgba(212,42,60,0.25);
+            border-color: rgba(212,42,60,1);
+          }
+          50% {
+            box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow},
+                        0 0 0 10px rgba(212,42,60,0), 0 0 26px 6px rgba(212,42,60,0.5);
+            border-color: rgba(212,42,60,0.45);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .fs-card--high { animation: none; box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow}, 0 0 0 3px rgba(212,42,60,0.6); }
+        }
+
+        /* MEDIUM cards get a gentle orange breathe — a soft heartbeat that's
+           noticeable but calm, one tier below the strong HIGH pulse. Creates a
+           clear urgency hierarchy: HIGH demands attention, MEDIUM nudges it. */
+        .fs-card--med {
+          animation: fs-med-pulse 1.9s ease-in-out infinite;
+        }
+        .fs-card--med:hover { animation: none; }
+        @keyframes fs-med-pulse {
+          0%, 100% {
+            box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow},
+                        0 0 0 0 rgba(224,122,20,0.45);
+          }
+          50% {
+            box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow},
+                        0 0 0 6px rgba(224,122,20,0);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .fs-card--med { animation: none; box-shadow: 0 2px 4px ${T.shadow}, 0 8px 24px -6px ${T.shadow}, 0 0 0 2px rgba(224,122,20,0.5); }
+        }
+
         /* ---- hairline grid, used as page texture ---- */
         .fs-grid-bg {
           background-image:
@@ -2257,20 +2313,17 @@ export default function ForeSecure() {
           .fs-svc-row > * { order: unset !important; }
         }
 
-        .fs-hero-grid {
-          /* The globe is the hero, so it gets the larger share. The negative
-             right margin lets it bleed past the content gutter — the dead space
-             around it was reading as emptiness rather than restraint. */
-          display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px; align-items: center;
+        .fs-hero-command {
+          position: absolute; top: 0; right: 0; bottom: 0;
+          width: 66%; z-index: 1; pointer-events: none;
+        }
+        .fs-hero-left {
+          max-width: 540px; position: relative;
+          padding-top: 36px; padding-bottom: 36px;
         }
         .fs-hero-globe {
           position: relative; aspect-ratio: 1/1;
-          /* The bleed is clamped rather than a flat -6vw: below ~1300px the
-             viewport-relative value pushed the globe past the right edge and
-             produced a horizontal scrollbar. This grows only when there is
-             actually room for it. */
-          margin-right: clamp(-70px, calc(1240px - 100vw), 0px);
-          margin-top: -2vh; margin-bottom: -2vh;
+          max-width: 320px;
         }
         /* Vertical scroll cue pinned to the right edge, as a reading affordance
            rather than decoration: it marks where the fold is. */
@@ -2303,8 +2356,9 @@ export default function ForeSecure() {
         :focus-visible { outline: 2px solid ${T.gold}; outline-offset: 3px; border-radius: 4px; }
 
         @media (max-width: 1000px) {
-          .fs-hero-grid { grid-template-columns: 1fr; gap: 24px; }
-          .fs-hero-globe { margin-right: 0; margin-top: 0; margin-bottom: 0; }
+          .fs-hero-command { width: 100%; opacity: .2; }
+          .fs-hero-left { max-width: 100%; }
+          .fs-hero-globe { max-width: 260px; margin-top: 24px; }
           .fs-desktop-nav { display: none !important; }
           .fs-mobile-toggle { display: flex !important; }
           .fs-g4 { grid-template-columns: repeat(2, 1fr); }
@@ -2463,60 +2517,78 @@ export default function ForeSecure() {
             <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1,
               background: `linear-gradient(180deg, transparent 68%, ${T.void} 100%)` }} />
 
-          {/* ---- HERO: the globe is the thesis ---- */}
-          <section style={{ position: "relative", zIndex: 2, paddingTop: 24, paddingBottom: 40 }}>
-            <div className="fs-grid-bg" style={{ position: "absolute", inset: 0, maskImage: "radial-gradient(70% 60% at 50% 30%, #000 0%, transparent 100%)", WebkitMaskImage: "radial-gradient(70% 60% at 50% 30%, #000 0%, transparent 100%)" }} />
-            <div className="fs-scrollcue" style={{ zIndex: 2 }}>
+          {/* ---- HERO: command-centre image bleeds right, copy + globe left ---- */}
+          <section style={{ position: "relative", zIndex: 2, paddingTop: 24, paddingBottom: 40, overflow: "hidden", minHeight: "88vh" }}>
+            {/* Clean command-centre photo on the right, bleeding to the top and
+                right edges. Soft fade into the page white on its left so the
+                headline reads cleanly. This image has no baked-in text, so
+                nothing competes with the real content. */}
+            <div className="fs-hero-command" aria-hidden="true">
+              <img
+                src="/images/brand/hero-command.jpg"
+                alt=""
+                onError={(e) => { e.currentTarget.parentElement.style.display = "none"; }}
+                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
+              />
+              {/* left-edge blend: a NARROW fade so the image comes in strong
+                  and close — solid page colour only at the very edge, fully
+                  clear by ~26%, leaving most of the panel as crisp image. */}
+              <div style={{ position: "absolute", inset: 0, background: `linear-gradient(90deg,
+                ${T.void} 0%,
+                rgba(238,242,247,0.92) 6%,
+                rgba(238,242,247,0.55) 14%,
+                rgba(238,242,247,0.18) 21%,
+                rgba(238,242,247,0) 28%)` }} />
+              {/* faint corner softeners so top-left / bottom-left don't show a
+                  hard rectangle edge where the image meets the page */}
+              <div style={{ position: "absolute", inset: 0, background: `radial-gradient(90% 80% at 0% 50%, ${T.void} 0%, rgba(238,242,247,0) 30%)` }} />
+              {/* gentle top + bottom edge melt */}
+              <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(238,242,247,.4) 0%, transparent 16%, transparent 84%, ${T.void} 100%)` }} />
+            </div>
+
+            <div className="fs-scrollcue" style={{ zIndex: 3 }}>
               <span className="fs-mono" style={{ fontSize: 9.5, letterSpacing: ".28em", textTransform: "uppercase", color: T.inkLow }}>
                 Scroll
               </span>
               <span className="fs-scrollcue-rail" />
             </div>
 
-            <div className="fs-wrap" style={{ position: "relative", zIndex: 2 }}>
-              <div className="fs-hero-grid">
-                <div style={{ animation: "fs-fade-up .9s cubic-bezier(.22,1,.36,1) both" }}>
-                  <Eyebrow live>{activeCount ? `${activeCount} events on watch` : "Watch desk online"}</Eyebrow>
+            <div className="fs-wrap" style={{ position: "relative", zIndex: 3 }}>
+              <div className="fs-hero-left" style={{ animation: "fs-fade-up .9s cubic-bezier(.22,1,.36,1) both" }}>
+                <Eyebrow live>{activeCount ? `${activeCount} events on watch` : "Watch desk online"}</Eyebrow>
 
-                  <h1 className="fs-display" style={{
-                    fontSize: "clamp(36px, 5vw, 60px)", fontWeight: 700, lineHeight: 1.03,
-                    letterSpacing: "-.035em", marginTop: 18, marginBottom: 0,
+                <h1 className="fs-display" style={{
+                  fontSize: "clamp(36px, 5vw, 58px)", fontWeight: 700, lineHeight: 1.03,
+                  letterSpacing: "-.035em", marginTop: 18, marginBottom: 0,
+                }}>
+                  <RevealWords text="Know your people" delay={120} /><br />
+                  <RevealWords text="are safe." delay={360} /><br />
+                  <RevealWords text="Before you're asked." delay={520} style={{ color: T.gold }} />
+                </h1>
+
+                <div style={{
+                  display: "flex", alignItems: "center", gap: 14, marginTop: 20,
+                  animation: "fs-fade-up 1s cubic-bezier(.22,1,.36,1) .2s both",
+                }}>
+                  <span style={{ width: 34, height: 1, background: T.goldDim, flexShrink: 0 }} />
+                  <span className="fs-display" style={{
+                    fontSize: 17, fontWeight: 500, color: T.gold, letterSpacing: "-.01em",
                   }}>
-                    {/* Word-stagger reveal, one RevealWords per line so the
-                        <br/> breaks and the gold final line are preserved while
-                        each word still rises in sequence. Delays escalate line
-                        to line so it reads top-to-bottom. */}
-                    <RevealWords text="Know your people" delay={120} /><br />
-                    <RevealWords text="are safe." delay={360} /><br />
-                    <RevealWords text="Before you're asked." delay={520} style={{ color: T.gold }} />
-                  </h1>
-
-                  {/* A second, quieter statement between headline and body copy.
-                      Without it the jump from 60px to 17px lands too abruptly. */}
-                  <div style={{
-                    display: "flex", alignItems: "center", gap: 14, marginTop: 20,
-                    animation: "fs-fade-up 1s cubic-bezier(.22,1,.36,1) .2s both",
-                  }}>
-                    <span style={{ width: 34, height: 1, background: T.goldDim, flexShrink: 0 }} />
-                    <span className="fs-display" style={{
-                      fontSize: 17, fontWeight: 500, color: T.gold, letterSpacing: "-.01em",
-                    }}>
-                      Monitor. Assess. Respond.
-                    </span>
-                  </div>
-
-                  <p style={{ fontSize: 16.5, color: T.body, lineHeight: 1.65, marginTop: 18, maxWidth: 460 }}>
-                    ForeSecure watches every site and every itinerary against live global conditions,
-                    then alerts only the people actually exposed — with the action you want them to take.
-                  </p>
+                    Monitor. Assess. Respond.
+                  </span>
                 </div>
 
-                {/* the globe */}
-                <div className="fs-hero-globe" style={{ animation: "fs-fade-up 1.1s cubic-bezier(.22,1,.36,1) .15s both" }}>
+                <p style={{ fontSize: 16.5, color: T.body, lineHeight: 1.65, marginTop: 18, maxWidth: 440 }}>
+                  ForeSecure watches every site and every itinerary against live global conditions,
+                  then alerts only the people actually exposed — with the action you want them to take.
+                </p>
+
+                {/* globe lower-left, below the copy */}
+                <div className="fs-hero-globe" style={{ animation: "fs-fade-up 1.1s cubic-bezier(.22,1,.36,1) .15s both", marginTop: 24 }}>
                   <ThreatGlobe />
                   <div className="fs-mono" style={{
-                    position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)",
-                    fontSize: 9.5, letterSpacing: ".16em", textTransform: "uppercase", color: T.inkLow,
+                    position: "absolute", bottom: 6, left: "50%", transform: "translateX(-50%)",
+                    fontSize: 9, letterSpacing: ".16em", textTransform: "uppercase", color: T.inkLow,
                     whiteSpace: "nowrap", opacity: .75,
                   }}>
                     Drag to rotate
@@ -2580,21 +2652,21 @@ export default function ForeSecure() {
               {dedupedAlerts.slice(0, 3).map((item, i) => (
                 <Reveal key={item.url} delay={i * 90} from="up">
                   <button onClick={() => { setSelectedAlert(item); setPage("alerts"); window.scrollTo({ top: 0 }); }}
-                    className="fs-card fs-card--hover"
+                    className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : item.risk === "MEDIUM" ? " fs-card--med" : ""}`}
                     style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span className="fs-mono" style={{
                         fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                         color: riskStyle(item.risk).fg,
-                        background: riskStyle(item.risk).bg,
+                        background: "#FFFFFF",
                         border: `1px solid ${riskStyle(item.risk).bd}`,
                         padding: "3px 8px", borderRadius: 4,
                       }}>{item.risk}</span>
-                      <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
-                      <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
+                      <span className="fs-mono" style={{ fontSize: 11, color: T.ink }}>{item.tag}</span>
+                      <span className="fs-mono" style={{ fontSize: 11, color: T.ink, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
                     </div>
                     <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.ink }}>
                       {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                       {item.location ? item.location.name : item.source}
                     </div>
@@ -2742,7 +2814,7 @@ export default function ForeSecure() {
                               <span className="fs-mono" style={{
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                                 color: riskStyle(item.risk).fg,
-                                background: riskStyle(item.risk).bg,
+                                background: "#FFFFFF",
                                 border: `1px solid ${riskStyle(item.risk).bd}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
@@ -2750,7 +2822,7 @@ export default function ForeSecure() {
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{timeAgo(item.publishedAt)}</span>
                             </div>
                             <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
-                            <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.ink }}>
                               {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                               {item.location ? item.location.name : item.source}
                             </div>
@@ -2783,21 +2855,21 @@ export default function ForeSecure() {
                       .filter((a) => alertRiskFilter === "ALL" || a.risk === alertRiskFilter)
                       .map((item, i) => (
                         <Reveal key={item.url} delay={Math.min(i, 8) * 55}>
-                          <button onClick={() => setSelectedAlert(item)} className="fs-card fs-card--hover"
+                          <button onClick={() => setSelectedAlert(item)} className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : item.risk === "MEDIUM" ? " fs-card--med" : ""}`}
                             style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <span className="fs-mono" style={{
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                                 color: riskStyle(item.risk).fg,
-                                background: riskStyle(item.risk).bg,
+                                background: "#FFFFFF",
                                 border: `1px solid ${riskStyle(item.risk).bd}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
-                              <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.tag}</span>
-                              <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
+                              <span className="fs-mono" style={{ fontSize: 11, color: T.ink }}>{item.tag}</span>
+                              <span className="fs-mono" style={{ fontSize: 11, color: T.ink, marginLeft: "auto" }}>{timeAgo(item.publishedAt)}</span>
                             </div>
                             <TranslatableTitle title={item.title} style={{ fontSize: 16.5, fontWeight: 600, marginTop: 15, lineHeight: 1.42, color: T.ink }} />
-                            <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.inkLow }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 18, fontSize: 12.5, color: T.ink }}>
                               {item.location ? <MapPin size={13} /> : <Newspaper size={13} />}
                               {item.location ? item.location.name : item.source}
                             </div>
@@ -2827,7 +2899,7 @@ export default function ForeSecure() {
                 <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> All alerts
               </button>
 
-              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh", background: riskStyle(selectedAlert.risk).bg, borderColor: riskStyle(selectedAlert.risk).bd }}>
+              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh", background: riskDetailBg(selectedAlert.risk), borderColor: riskStyle(selectedAlert.risk).bd }}>
                 <div style={{ padding: "34px 36px", display: "flex", flexDirection: "column", overflowY: "auto" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span className="fs-mono" style={{

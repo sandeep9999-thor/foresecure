@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import {
   MapPin, Newspaper, Clock, ExternalLink, MapPinned, RefreshCw,
-  X, Layers, AlertTriangle, Crosshair, List,
+  X, Layers, AlertTriangle, Crosshair, List, Globe2,
 } from "lucide-react";
 import { T } from "./theme";
+import ThreatGlobe from "./Globe";
 
 /* ===========================================================================
    LiveMapPage — every geolocated alert on one world map.
@@ -122,6 +123,7 @@ export default function LiveMapPage({
   const mapObj = useRef(null);
   const markersRef = useRef([]);
   const [ready, setReady] = useState(false);
+  const [globeFocus, setGlobeFocus] = useState(null);
   const [mapError, setMapError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [riskFilter, setRiskFilter] = useState("ALL");
@@ -149,39 +151,11 @@ export default function LiveMapPage({
 
   const coverage = alerts.length ? Math.round((mapped.length / alerts.length) * 100) : 0;
 
-  /* --- init map once --- */
+  /* --- Leaflet map removed: the Live Dashboard is globe-only now. The init
+     effect is disabled so no map tiles load or render behind the globe. The
+     Leaflet loader/helpers are kept in the file in case the map returns. --- */
   useEffect(() => {
-    let cancelled = false;
-    loadLeaflet()
-      .then((L) => {
-        if (cancelled || !mapRef.current || mapObj.current) return;
-        const map = L.map(mapRef.current, {
-          center: [20, 10],
-          zoom: 2,
-          minZoom: 2,
-          maxZoom: 19,            // full zoom to street level (the fix)
-          zoomControl: true,
-          worldCopyJump: true,
-          attributionControl: true,
-        });
-        L.control.zoom({ position: "bottomright" }).addTo(map);
-        map.zoomControl.remove(); // remove the default top-left one; keep bottom-right
-        L.tileLayer(TILE_URL, {
-          attribution: TILE_ATTR,
-          subdomains: "abcd",
-          maxZoom: 19,
-        }).addTo(map);
-        mapObj.current = map;
-        markersRef.current = [];
-        setReady(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setMapError("The map could not be loaded.");
-      });
-    return () => {
-      cancelled = true;
-    };
+    // no-op: globe-only view
   }, []);
 
   /* --- redraw markers whenever the visible set changes --- */
@@ -213,21 +187,19 @@ export default function LiveMapPage({
   /* --- fly to a selection made from the list --- */
   function focus(a) {
     setSelected(a);
-    const map = mapObj.current;
-    if (map && a.location) {
+    if (a.location) {
       const lat = coord(a.location.lat, 90);
       const lng = coord(a.location.lng, 180);
       if (lat !== null && lng !== null) {
-        map.flyTo([lat, lng], 8, { duration: 0.8 });
+        // new object each time so the globe's effect re-fires even for the
+        // same coordinates clicked twice
+        setGlobeFocus({ lat, lng, _t: Date.now() });
       }
     }
   }
 
   function resetView() {
-    const map = mapObj.current;
-    if (map) {
-      map.flyTo([20, 10], 2, { duration: 0.8 });
-    }
+    setGlobeFocus({ lat: 20, lng: 0, _t: Date.now() });
     setSelected(null);
   }
 
@@ -301,7 +273,7 @@ export default function LiveMapPage({
         <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
           <MapPin size={15} color={T.gold} />
           <span style={{ fontSize: 13.5, color: T.ink, fontWeight: 600 }}>
-            {mapped.length} on the map
+            {mapped.length} on the globe
           </span>
         </div>
         <div style={{ flex: 1, minWidth: 120, height: 4, borderRadius: 4, background: T.ridge, overflow: "hidden" }}>
@@ -324,7 +296,7 @@ export default function LiveMapPage({
         <div className="fs-card" style={{ marginTop: 12, padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
-              <h3 className="fs-display" style={{ fontSize: 15.5, fontWeight: 600 }}>Not on the map</h3>
+              <h3 className="fs-display" style={{ fontSize: 15.5, fontWeight: 600 }}>Not on the globe</h3>
               <p style={{ fontSize: 13, color: T.inkMid, marginTop: 5, lineHeight: 1.55, maxWidth: 620 }}>
                 No recognised place name appeared in these headlines, so they have no coordinates to plot.
                 They are still live in the alerts feed.
@@ -351,9 +323,6 @@ export default function LiveMapPage({
             {k === "ALL" ? "All risk" : k === "HIGH" ? "High only" : k === "MEDIUM" ? "Medium only" : "Low only"}
           </button>
         ))}
-        <button onClick={resetView} style={{ ...chip(false), marginLeft: "auto" }}>
-          <Crosshair size={13} /> Reset view
-        </button>
       </div>
 
       {/* --- map + list --- */}
@@ -397,29 +366,15 @@ export default function LiveMapPage({
           </div>
         </div>
 
-        {/* map */}
+        {/* map / globe */}
         <div className="fsm-shell" style={{ height: 560 }}>
-          {mapError ? (
-            <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 40, textAlign: "center" }}>
-              <MapPinned size={26} color={T.inkLow} style={{ marginBottom: 12 }} />
-              <p style={{ fontSize: 14.5, color: T.ink, fontWeight: 500 }}>{mapError}</p>
-              <p style={{ fontSize: 13, color: T.inkMid, marginTop: 6, maxWidth: 320, lineHeight: 1.55 }}>
-                The alert list beside this map still works. Check your connection and refresh.
-              </p>
+          <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: T.void }}>
+            <div style={{ width: "100%", height: "100%", maxWidth: 640 }}>
+              <ThreatGlobe events={visible} onMarkerClick={(e) => setSelected(e)} focusTarget={globeFocus} selectedEvent={selected} />
             </div>
-          ) : (
-            <div ref={mapRef} className="fsm-canvas" style={{ height: "100%" }} />
-          )}
+          </div>
 
-          {!ready && !mapError && (
-            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: T.void, pointerEvents: "none" }}>
-              <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow, letterSpacing: ".14em", textTransform: "uppercase" }}>
-                Loading map…
-              </span>
-            </div>
-          )}
-
-          {/* selection card floating over the map */}
+          {/* selection card floating over the globe */}
           {selected && (
             <div className="fs-card" style={{
               position: "absolute", left: 16, bottom: 16, right: 16, maxWidth: 420,

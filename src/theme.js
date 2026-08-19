@@ -39,17 +39,18 @@ export const T = {
   amber:   "#C77D14",
   green:   "#1E9E5A",
 
-  // Risk tier palette — soft pastel card fills + readable text/badge colours.
-  // Whole-card tint by severity: high=red, medium=orange, low=yellow.
+  // Risk tier palette — BOLD saturated card fills (like a risk matrix), with
+  // dark navy text kept readable on top (verified: red 4.9:1, orange 7:1,
+  // yellow 10:1). Fills are near-solid so cards read as vivid colour blocks.
   riskHigh:     "#C0182B",              // deep red — badge text/HIGH
-  riskHighBg:   "rgba(212,42,60,0.10)", // soft red card fill
-  riskHighBd:   "rgba(212,42,60,0.30)", // red border
-  riskMed:      "#B25E09",              // deep orange — badge text/MEDIUM
-  riskMedBg:    "rgba(224,122,20,0.11)",// soft orange card fill
-  riskMedBd:    "rgba(224,122,20,0.32)",// orange border
-  riskLow:      "#8A6D0B",              // deep amber-yellow — badge text/LOW
-  riskLowBg:    "rgba(224,183,20,0.14)",// soft yellow card fill
-  riskLowBd:    "rgba(224,183,20,0.38)",// yellow border
+  riskHighBg:   "rgba(232,86,78,0.85)", // bold red card fill
+  riskHighBd:   "rgba(200,30,45,0.9)",  // strong red border
+  riskMed:      "#8A3D02",              // deep orange — badge text/MEDIUM
+  riskMedBg:    "rgba(242,145,61,0.9)", // bold orange card fill
+  riskMedBd:    "rgba(214,110,20,0.95)",// strong orange border
+  riskLow:      "#6B5300",              // deep amber — badge text/LOW
+  riskLowBg:    "rgba(244,196,48,0.92)",// bold yellow card fill
+  riskLowBd:    "rgba(210,168,20,0.95)",// strong yellow border
 
   // elevation — light mode lifts cards with shadow, not borders. Cool-tinted
   // so shadows read as blue-grey depth, not muddy black.

@@ -68,7 +68,9 @@ const TILT_LIMIT = 1.15;
 function project(lat, lng, spin, tilt = DEFAULT_TILT) {
   const phi = (90 - lat) * (Math.PI / 180);
   const theta = (lng + 180) * (Math.PI / 180) + spin;
-  const x = Math.sin(phi) * Math.cos(theta);
+  // Negated so longitude increases eastward on the visible face; without this
+  // the continents render mirror-flipped (east/west swapped).
+  const x = -Math.sin(phi) * Math.cos(theta);
   const y = Math.cos(phi);
   const z = Math.sin(phi) * Math.sin(theta);
   return {
@@ -94,8 +96,21 @@ function arcPoints(a, b, spin, tilt, steps = 54) {
   return pts;
 }
 
-export default function ThreatGlobe({ interactive = true }) {
+// Maps a risk tier to the globe's severity key.
+function riskToSev(risk) {
+  if (risk === "HIGH") return "high";
+  if (risk === "MEDIUM") return "med";
+  return "low";
+}
+
+export default function ThreatGlobe({ interactive = true, events = null, onMarkerClick = null, focusTarget = null, selectedEvent = null }) {
   const canvasRef = useRef(null);
+  // Live marker screen positions, refreshed each frame, for click hit-testing.
+  const markerHits = useRef([]);
+  // Current selection, kept in a ref so the draw loop (set up once) always sees
+  // the latest value without needing to restart the animation.
+  const selectedRef = useRef(null);
+  useEffect(() => { selectedRef.current = selectedEvent; }, [selectedEvent]);
   const state = useRef({
     active: false, lastX: 0, lastY: 0,
     velocity: -0.0016, spin: 0, tilt: DEFAULT_TILT,
@@ -104,11 +119,49 @@ export default function ThreatGlobe({ interactive = true }) {
   });
   const [grabbing, setGrabbing] = useState(false);
 
+  // When focusTarget (a lat/lng) is set from the list, rotate the globe so that
+  // point faces the viewer. A point is front-facing when theta === PI/2, and
+  // theta = (lng+180)*PI/180 + spin, so the target spin solves to the value
+  // below; tilt is set to bring the latitude toward centre. The draw loop eases
+  // spin/tilt toward these targets (see state.focus*).
+  useEffect(() => {
+    if (!focusTarget || !Number.isFinite(focusTarget.lat) || !Number.isFinite(focusTarget.lng)) return;
+    const st = state.current;
+    const targetSpin = Math.PI / 2 - (focusTarget.lng + 180) * (Math.PI / 180);
+    // clamp latitude tilt so we don't roll past the poles
+    const targetTilt = Math.max(-0.9, Math.min(0.9, focusTarget.lat * (Math.PI / 180)));
+    // choose the nearest equivalent spin angle (avoid spinning the long way)
+    let cur = st.spin % (Math.PI * 2);
+    let tgt = targetSpin % (Math.PI * 2);
+    let delta = tgt - cur;
+    if (delta > Math.PI) delta -= Math.PI * 2;
+    if (delta < -Math.PI) delta += Math.PI * 2;
+    st.focusSpin = st.spin + delta;
+    st.focusTilt = targetTilt;
+    st.focusing = true;
+    st.velocity = 0; // stop idle drift while flying
+  }, [focusTarget]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Map live events (if provided) to the marker shape once per prop change.
+    // Only events with real coordinates become markers; the rest are ignored
+    // here (the list beside the globe still shows them).
+    const liveNodes = Array.isArray(events)
+      ? events
+          .filter((e) => e && e.location && Number.isFinite(Number(e.location.lat)) && Number.isFinite(Number(e.location.lng)))
+          .map((e) => ({
+            lat: Number(e.location.lat),
+            lng: Number(e.location.lng),
+            sev: riskToSev(e.risk),
+            label: e.location.name || "",
+            event: e,
+          }))
+      : null;
 
     let raf, W = 0, H = 0, R0 = 0, cx = 0, cy = 0;
     // Reused scratch buffer for projected coastline points (x, y, z per point),
@@ -129,7 +182,18 @@ export default function ThreatGlobe({ interactive = true }) {
 
     function draw(time) {
       const st = state.current;
-      if (!st.active && !reduced) st.spin += st.velocity;
+      // While focusing (a list item was clicked), ease spin/tilt toward the
+      // target so the chosen location rotates to the front. Dragging cancels it.
+      if (st.focusing && !st.active) {
+        st.spin += (st.focusSpin - st.spin) * 0.09;
+        st.tilt += (st.focusTilt - st.tilt) * 0.09;
+        if (Math.abs(st.focusSpin - st.spin) < 0.002 && Math.abs(st.focusTilt - st.tilt) < 0.002) {
+          st.focusing = false;         // arrived — resume gentle idle drift
+          st.velocity = -0.0016;
+        }
+      } else if (!st.active && !reduced) {
+        st.spin += st.velocity;
+      }
 
       // Ease the hover factor rather than snapping. This is the whole feel of
       // the interaction: a ~6% swell plus a lift in glow, settling over ~250ms.
@@ -284,7 +348,12 @@ export default function ThreatGlobe({ interactive = true }) {
       });
 
       // --- nodes -------------------------------------------------------------
-      for (const n of NODES) {
+      // Use live events when supplied (Live Dashboard), else the demo NODES
+      // (hero). Events are mapped to the same {lat,lng,sev} shape. Marker
+      // screen positions are recorded each frame for click hit-testing.
+      const activeNodes = liveNodes || NODES;
+      markerHits.current = [];
+      for (const n of activeNodes) {
         const p = project(n.lat, n.lng, st.spin, st.tilt);
         const s = toScreen(p);
         const col = SEV[n.sev];
@@ -295,8 +364,16 @@ export default function ThreatGlobe({ interactive = true }) {
           ctx.fill();
           continue;
         }
+        // record for click detection (only front-facing markers)
+        if (n.event) markerHits.current.push({ x: s.x, y: s.y, r: 12, event: n.event });
         const big = n.sev === "high";
         const phase = (t * 0.55 + n.lng / 360 + n.lat / 720) % 1;
+
+        // Is THIS the currently-selected event? If so, draw a bold white
+        // highlight ring around it so it's unmistakable among nearby markers.
+        const sel = selectedRef.current;
+        const isSelected = n.event && sel &&
+          (n.event.url || n.event.id) === (sel.url || sel.id);
 
         // expanding ring
         ctx.beginPath();
@@ -306,18 +383,34 @@ export default function ThreatGlobe({ interactive = true }) {
         ctx.stroke();
 
         // soft halo
-        const hr = (big ? 11 : 7) * (1 + h * 0.15);
+        const hr = (big ? 11 : 7) * (1 + h * 0.15) * (isSelected ? 1.6 : 1);
         const hg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, hr);
-        hg.addColorStop(0, rgba(col, 0.55 * glow));
+        hg.addColorStop(0, rgba(col, (isSelected ? 0.85 : 0.55) * glow));
         hg.addColorStop(1, rgba(col, 0));
         ctx.fillStyle = hg;
         ctx.beginPath();
         ctx.arc(s.x, s.y, hr, 0, Math.PI * 2);
         ctx.fill();
 
-        // white-hot core, as in the reference
+        if (isSelected) {
+          // steady bright white outline ring — the "you clicked this" marker
+          const rr = 9 + Math.sin(t * 4) * 1.6; // gentle throb
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, rr, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255,255,255,${0.95 * Math.min(1, glow)})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          // a second coloured ring just outside for contrast
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, rr + 3.5, 0, Math.PI * 2);
+          ctx.strokeStyle = rgba(col, 0.9 * glow);
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+
+        // white-hot core, as in the reference (larger when selected)
         ctx.beginPath();
-        ctx.arc(s.x, s.y, big ? 2.4 : 1.8, 0, Math.PI * 2);
+        ctx.arc(s.x, s.y, (big ? 2.4 : 1.8) * (isSelected ? 1.8 : 1), 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255,255,255,${0.9 * Math.min(1, glow)})`;
         ctx.fill();
       }
@@ -350,6 +443,10 @@ export default function ThreatGlobe({ interactive = true }) {
       if (!interactive) return;
       const st = state.current;
       st.active = true;
+      st.focusing = false;   // grabbing cancels any fly-to
+      st.dragged = false;
+      st.downX = pt(e).clientX;
+      st.downY = pt(e).clientY;
       st.lastX = pt(e).clientX;
       st.lastY = pt(e).clientY;
       setGrabbing(true);
@@ -358,15 +455,17 @@ export default function ThreatGlobe({ interactive = true }) {
       const st = state.current;
       if (!st.active) return;
       const x = pt(e).clientX, y = pt(e).clientY;
+      // mark as a drag once the pointer moves more than a few px
+      if (Math.hypot(x - st.downX, y - st.downY) > 4) st.dragged = true;
       const dx = x - st.lastX, dy = y - st.lastY;
       st.lastX = x; st.lastY = y;
       // Horizontal is negated so the surface tracks the cursor. Vertical is
       // not, because the screen Y axis already points down while the globe's
       // Y axis points up — the two cancel out.
-      st.spin -= dx * 0.005;
+      st.spin += dx * 0.005;
       st.tilt = Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, st.tilt + dy * 0.005));
       // Only horizontal carries momentum; pitch stays where you put it.
-      if (dx) st.velocity = -dx * 0.0004;
+      if (dx) st.velocity = dx * 0.0004;
     }
     function onUp() {
       const st = state.current;
@@ -378,12 +477,31 @@ export default function ThreatGlobe({ interactive = true }) {
     function onEnter() { if (interactive) state.current.hoverTarget = 1; }
     function onLeave() { state.current.hoverTarget = 0; }
 
+    // Click a marker → fire onMarkerClick. Distinguished from a drag by the
+    // small movement between mousedown and mouseup (tracked in state).
+    function onClickCanvas(e) {
+      if (!onMarkerClick) return;
+      const st = state.current;
+      if (st.dragged) return; // it was a drag, not a click
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      // nearest marker within its radius
+      let best = null, bestD = Infinity;
+      for (const m of markerHits.current) {
+        const d = Math.hypot(mx - m.x, my - m.y);
+        if (d < m.r && d < bestD) { best = m; bestD = d; }
+      }
+      if (best) onMarkerClick(best.event);
+    }
+
     resize();
     raf = requestAnimationFrame(draw);
     window.addEventListener("resize", resize);
     canvas.addEventListener("mousedown", onDown);
     canvas.addEventListener("mouseenter", onEnter);
     canvas.addEventListener("mouseleave", onLeave);
+    canvas.addEventListener("click", onClickCanvas);
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     canvas.addEventListener("touchstart", onDown, { passive: true });
@@ -396,13 +514,14 @@ export default function ThreatGlobe({ interactive = true }) {
       canvas.removeEventListener("mousedown", onDown);
       canvas.removeEventListener("mouseenter", onEnter);
       canvas.removeEventListener("mouseleave", onLeave);
+      canvas.removeEventListener("click", onClickCanvas);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       canvas.removeEventListener("touchstart", onDown);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onUp);
     };
-  }, [interactive]);
+  }, [interactive, events, onMarkerClick]);
 
   return (
     <canvas
