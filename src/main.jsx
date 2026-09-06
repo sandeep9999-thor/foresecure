@@ -1,72 +1,117 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { ClerkProvider } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, useAuth, UserButton } from "@clerk/clerk-react";
 import App from "./App.jsx";
 
-// Vite only exposes env vars prefixed with VITE_ to the browser bundle. The
-// key itself is safe to ship publicly — that's what "publishable" means — but
-// the app can't start without it, so fail loudly here rather than rendering a
-// broken auth state later.
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 if (!PUBLISHABLE_KEY) {
   throw new Error(
-    "Missing VITE_CLERK_PUBLISHABLE_KEY — add it to .env.local (see Clerk dashboard → Configure → API Keys)."
+    "Missing VITE_CLERK_PUBLISHABLE_KEY — add it to .env.local and to Vercel environment variables."
   );
 }
 
-// Login modal styling. Two layers on purpose:
-//   1. `variables` set the palette in the tokens Clerk reads globally.
-//   2. `elements` pin specific pieces directly, because across Clerk versions
-//      the input-background token alone doesn't always take (that's why the
-//      fields first rendered white). Pinning formFieldInput guarantees the
-//      dark inputs regardless of which token name the installed build honors.
-// The look: dark inputs, a white primary button (per the chosen mockup), and
-// dark social/secondary buttons that sit on the site's near-black surface.
+// Clerk appearance — dark modal style kept for the sign-in page.
 const clerkAppearance = {
   variables: {
-    colorPrimary: "#FFFFFF",          // white primary button
-    colorBackground: "#1B1B1F",       // modal surface (matches the mockup)
-    colorInputBackground: "#26262B",  // dark input fields
-    colorInputText: "#F2F4F8",
-    colorText: "#F2F4F8",
-    colorTextSecondary: "#9AA4B6",
+    colorPrimary: "#1D63C4",
+    colorBackground: "#FFFFFF",
+    colorInputBackground: "#F4F7FB",
+    colorInputText: "#0C1B2A",
+    colorText: "#0C1B2A",
+    colorTextSecondary: "#4A5A6E",
     borderRadius: "10px",
   },
   elements: {
-    // The primary "Continue"/"Log in" button: white with dark text.
     formButtonPrimary: {
-      backgroundColor: "#FFFFFF",
-      color: "#0B0E14",
-      "&:hover": { backgroundColor: "#ECECEC" },
+      backgroundColor: "#1D63C4",
+      color: "#FFFFFF",
+      "&:hover": { backgroundColor: "#0F4C9A" },
     },
-    // Force the input fields dark even if the token above is ignored.
-    formFieldInput: {
-      backgroundColor: "#26262B",
-      color: "#F2F4F8",
-      borderColor: "#2E2E34",
+    card: {
+      boxShadow: "0 8px 40px rgba(15,40,80,0.14)",
+      border: "1px solid #DCE3EC",
     },
-    // Google button: dark to match, not the default white.
-    socialButtonsBlockButton: {
-      backgroundColor: "#26262B",
-      borderColor: "#2E2E34",
-      color: "#F2F4F8",
-      "&:hover": { backgroundColor: "#2E2E34" },
-    },
-    card: { backgroundColor: "#1B1B1F" },
   },
 };
 
+/* GatedApp — renders the full app only when the user is signed in.
+   Anyone who isn't signed in sees a full-page branded login screen.
+   isLoaded check prevents a flash of the login screen on refresh
+   while Clerk re-hydrates the session. */
+function GatedApp() {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  // Still checking auth state — show nothing to avoid flash
+  if (!isLoaded) {
+    return (
+      <div style={{
+        minHeight: "100vh", display: "flex", alignItems: "center",
+        justifyContent: "center", background: "#EEF2F7",
+      }}>
+        <div style={{
+          width: 36, height: 36, borderRadius: "50%",
+          border: "3px solid #DCE3EC", borderTopColor: "#1D63C4",
+          animation: "spin 0.8s linear infinite",
+        }} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
+    );
+  }
+
+  // Not signed in — full-page login wall
+  if (!isSignedIn) {
+    return (
+      <div style={{
+        minHeight: "100vh", display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center",
+        background: "linear-gradient(135deg, #EEF2F7 0%, #E4EAF1 100%)",
+        padding: "24px 16px",
+      }}>
+        {/* Brand header above the sign-in box */}
+        <div style={{ marginBottom: 32, textAlign: "center" }}>
+          <img
+            src="/images/brand/foresecure-logo.png"
+            alt="ForeSecure"
+            style={{ height: 44, marginBottom: 12 }}
+            onError={(e) => { e.currentTarget.style.display = "none"; }}
+          />
+          <p style={{
+            fontFamily: "'Inter', sans-serif",
+            fontSize: 14, color: "#4A5A6E", marginTop: 8, letterSpacing: ".01em",
+          }}>
+            Global Employee Safety &amp; Risk Intelligence
+          </p>
+        </div>
+
+        {/* Clerk sign-in — embedded full form, not a modal button */}
+        <SignIn
+          appearance={clerkAppearance}
+          routing="hash"
+          signUpUrl="#/sign-up"
+        />
+
+        <p style={{
+          marginTop: 24, fontFamily: "'Inter', sans-serif",
+          fontSize: 12, color: "#6B7A8D", textAlign: "center",
+        }}>
+          Access restricted to authorised users only.
+        </p>
+      </div>
+    );
+  }
+
+  // Signed in — show the full app
+  return <App />;
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {/* afterSignOutUrl sends users back to the homepage when they log out,
-        rather than leaving them on a page that may now be empty. */}
     <ClerkProvider
       publishableKey={PUBLISHABLE_KEY}
       afterSignOutUrl="/"
-      appearance={clerkAppearance}
     >
-      <App />
+      <GatedApp />
     </ClerkProvider>
   </React.StrictMode>
 );

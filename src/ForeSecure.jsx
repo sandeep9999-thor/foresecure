@@ -8,7 +8,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import {
-  SignInButton, SignUpButton, UserButton, SignedIn, SignedOut,
+  UserButton,
 } from "@clerk/clerk-react";
 import ThreatGlobe from "./Globe";
 import LiveMapPage from "./LiveMap";
@@ -1184,24 +1184,11 @@ function FullScreenMenu({ open, onClose, onNavigate, onRequestBriefing }) {
       </div>
       <div style={{ padding: 28, borderTop: `1px solid ${T.ridge}`, display: "flex", flexDirection: "column", gap: 12 }}>
         {/* Same auth controls as the desktop nav, stacked full-width for touch. */}
-        <SignedOut>
-          <SignInButton mode="modal">
-            <button className="fs-btn-ghost" style={{ width: "100%", justifyContent: "center" }} onClick={onClose}>
-              Sign in
-            </button>
-          </SignInButton>
-          <SignUpButton mode="modal">
-            <button className="fs-btn" style={{ width: "100%", justifyContent: "center" }} onClick={onClose}>
-              Sign up
-            </button>
-          </SignUpButton>
-        </SignedOut>
-        <SignedIn>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <UserButton afterSignOutUrl="/" />
-            <span style={{ fontSize: 13.5, color: T.inkMid }}>Your account</span>
-          </div>
-        </SignedIn>
+        {/* Login is mandatory — user is always signed in when they reach the nav. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <UserButton afterSignOutUrl="/" />
+          <span style={{ fontSize: 13.5, color: T.inkMid }}>Your account</span>
+        </div>
         <button className="fs-btn" style={{ width: "100%", justifyContent: "center" }} onClick={() => { onRequestBriefing(); onClose(); }}>
           Request a briefing <ArrowRight size={15} />
         </button>
@@ -2313,18 +2300,7 @@ export default function ForeSecure() {
           .fs-svc-row > * { order: unset !important; }
         }
 
-        .fs-hero-command {
-          position: absolute; top: 0; right: 0; bottom: 0;
-          width: 66%; z-index: 1; pointer-events: none;
-        }
-        .fs-hero-left {
-          max-width: 540px; position: relative;
-          padding-top: 36px; padding-bottom: 36px;
-        }
-        .fs-hero-globe {
-          position: relative; aspect-ratio: 1/1;
-          max-width: 320px;
-        }
+        /* hero CSS removed — video placeholder used instead */
         /* Vertical scroll cue pinned to the right edge, as a reading affordance
            rather than decoration: it marks where the fold is. */
         .fs-scrollcue {
@@ -2356,9 +2332,6 @@ export default function ForeSecure() {
         :focus-visible { outline: 2px solid ${T.gold}; outline-offset: 3px; border-radius: 4px; }
 
         @media (max-width: 1000px) {
-          .fs-hero-command { width: 100%; opacity: .2; }
-          .fs-hero-left { max-width: 100%; }
-          .fs-hero-globe { max-width: 260px; margin-top: 24px; }
           .fs-desktop-nav { display: none !important; }
           .fs-mobile-toggle { display: flex !important; }
           .fs-g4 { grid-template-columns: repeat(2, 1fr); }
@@ -2408,7 +2381,6 @@ export default function ForeSecure() {
               />
             ))}
             <button onClick={() => handleNavigate("Travel Tracker")} className="fs-navlink">Travel Tracker</button>
-            <button onClick={() => handleNavigate("Mass Communication")} className="fs-navlink">Mass Communication</button>
             <button onClick={() => handleNavigate("SOPs / ERPs")} className="fs-navlink">SOPs / ERPs</button>
 
             <button
@@ -2446,30 +2418,11 @@ export default function ForeSecure() {
           </nav>
 
           <div className="fs-desktop-nav" style={{ display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
-            {/* Signed out: a plain "Sign in" that opens Clerk's modal (Google +
-                email), plus a filled "Sign up" to make account creation the
-                obvious primary action. Signed in: Clerk's avatar menu, which
-                carries account management and sign-out for free.
-                appearance variables are set on <ClerkProvider> so the modal
-                matches the site rather than arriving bright white. */}
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button className="fs-navlink" style={{ background: "none", border: "none", cursor: "pointer", font: "inherit" }}>
-                  Sign in
-                </button>
-              </SignInButton>
-              <SignUpButton mode="modal">
-                <button className="fs-btn" style={{ padding: "8px 16px", fontSize: 13.5 }}>
-                  Sign up
-                </button>
-              </SignUpButton>
-            </SignedOut>
-            <SignedIn>
-              <UserButton
-                afterSignOutUrl="/"
-                appearance={{ elements: { avatarBox: { width: 32, height: 32 } } }}
-              />
-            </SignedIn>
+            {/* Login is mandatory — user is always signed in at this point. */}
+            <UserButton
+              afterSignOutUrl="/"
+              appearance={{ elements: { avatarBox: { width: 32, height: 32 } } }}
+            />
             <button onClick={() => setDotMenuOpen(true)} className="fs-icon-btn" aria-label="More"><MoreHorizontal size={21} /></button>
           </div>
 
@@ -2483,7 +2436,6 @@ export default function ForeSecure() {
           <div style={{ padding: "8px 28px 22px", borderTop: `1px solid ${T.ridge}` }}>
             <MobileNavAccordion menu={NAV_MENU} onNavigate={handleNavigate} />
             <button onClick={() => handleNavigate("Travel Tracker")} className="fs-navlink" style={{ padding: "12px 0", textAlign: "left" }}>Travel Tracker</button>
-            <button onClick={() => handleNavigate("Mass Communication")} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left" }}>Mass Communication</button>
             <button onClick={() => handleNavigate("SOPs / ERPs")} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left" }}>SOPs / ERPs</button>
             <button onClick={() => { setPage("alerts"); setSelectedAlert(null); setSelectedService(null); setMenuOpen(false); }} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left", color: T.red }}>Live alerts</button>
             <button onClick={() => { setPage("livemap"); setSelectedAlert(null); setSelectedService(null); setMenuOpen(false); }} className="fs-navlink" style={{ padding: "12px 0", display: "block", textAlign: "left", color: T.gold }}>Live dashboard</button>
@@ -2517,82 +2469,32 @@ export default function ForeSecure() {
             <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1,
               background: `linear-gradient(180deg, transparent 68%, ${T.void} 100%)` }} />
 
-          {/* ---- HERO: command-centre image bleeds right, copy + globe left ---- */}
-          <section style={{ position: "relative", zIndex: 2, paddingTop: 24, paddingBottom: 40, overflow: "hidden", minHeight: "88vh" }}>
-            {/* Clean command-centre photo on the right, bleeding to the top and
-                right edges. Soft fade into the page white on its left so the
-                headline reads cleanly. This image has no baked-in text, so
-                nothing competes with the real content. */}
-            <div className="fs-hero-command" aria-hidden="true">
-              <img
-                src="/images/brand/hero-command.jpg"
-                alt=""
-                onError={(e) => { e.currentTarget.parentElement.style.display = "none"; }}
-                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
-              />
-              {/* left-edge blend: a NARROW fade so the image comes in strong
-                  and close — solid page colour only at the very edge, fully
-                  clear by ~26%, leaving most of the panel as crisp image. */}
-              <div style={{ position: "absolute", inset: 0, background: `linear-gradient(90deg,
-                ${T.void} 0%,
-                rgba(238,242,247,0.92) 6%,
-                rgba(238,242,247,0.55) 14%,
-                rgba(238,242,247,0.18) 21%,
-                rgba(238,242,247,0) 28%)` }} />
-              {/* faint corner softeners so top-left / bottom-left don't show a
-                  hard rectangle edge where the image meets the page */}
-              <div style={{ position: "absolute", inset: 0, background: `radial-gradient(90% 80% at 0% 50%, ${T.void} 0%, rgba(238,242,247,0) 30%)` }} />
-              {/* gentle top + bottom edge melt */}
-              <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, rgba(238,242,247,.4) 0%, transparent 16%, transparent 84%, ${T.void} 100%)` }} />
-            </div>
+          {/* ---- HERO: video placeholder — drop your video in here ---- */}
+          {/* Replace the <video> src once you have the clip. The container is
+              full-width, 88vh tall, ready for an autoplay/muted/loop video.
+              The placeholder keeps the section from collapsing in the meantime. */}
+          <section style={{ position: "relative", zIndex: 2, overflow: "hidden", minHeight: "88vh", background: T.void, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {/* ── VIDEO GOES HERE ──────────────────────────────────────────
+                When you have the clip, replace the placeholder div below with:
 
-            <div className="fs-scrollcue" style={{ zIndex: 3 }}>
-              <span className="fs-mono" style={{ fontSize: 9.5, letterSpacing: ".28em", textTransform: "uppercase", color: T.inkLow }}>
-                Scroll
-              </span>
-              <span className="fs-scrollcue-rail" />
-            </div>
+                <video
+                  src="/videos/hero.mp4"
+                  autoPlay muted loop playsInline
+                  style={{ width: "100%", height: "100%", objectFit: "cover",
+                           position: "absolute", inset: 0 }}
+                />
 
-            <div className="fs-wrap" style={{ position: "relative", zIndex: 3 }}>
-              <div className="fs-hero-left" style={{ animation: "fs-fade-up .9s cubic-bezier(.22,1,.36,1) both" }}>
-                <Eyebrow live>{activeCount ? `${activeCount} events on watch` : "Watch desk online"}</Eyebrow>
-
-                <h1 className="fs-display" style={{
-                  fontSize: "clamp(36px, 5vw, 58px)", fontWeight: 700, lineHeight: 1.03,
-                  letterSpacing: "-.035em", marginTop: 18, marginBottom: 0,
-                }}>
-                  <RevealWords text="Know your people" delay={120} /><br />
-                  <RevealWords text="are safe." delay={360} /><br />
-                  <RevealWords text="Before you're asked." delay={520} style={{ color: T.gold }} />
-                </h1>
-
-                <div style={{
-                  display: "flex", alignItems: "center", gap: 14, marginTop: 20,
-                  animation: "fs-fade-up 1s cubic-bezier(.22,1,.36,1) .2s both",
-                }}>
-                  <span style={{ width: 34, height: 1, background: T.goldDim, flexShrink: 0 }} />
-                  <span className="fs-display" style={{
-                    fontSize: 17, fontWeight: 500, color: T.gold, letterSpacing: "-.01em",
-                  }}>
-                    Monitor. Assess. Respond.
-                  </span>
-                </div>
-
-                <p style={{ fontSize: 16.5, color: T.body, lineHeight: 1.65, marginTop: 18, maxWidth: 440 }}>
-                  ForeSecure watches every site and every itinerary against live global conditions,
-                  then alerts only the people actually exposed — with the action you want them to take.
-                </p>
-
-                {/* globe lower-left, below the copy */}
-                <div className="fs-hero-globe" style={{ animation: "fs-fade-up 1.1s cubic-bezier(.22,1,.36,1) .15s both", marginTop: 24 }}>
-                  <ThreatGlobe />
-                  <div className="fs-mono" style={{
-                    position: "absolute", bottom: 6, left: "50%", transform: "translateX(-50%)",
-                    fontSize: 9, letterSpacing: ".16em", textTransform: "uppercase", color: T.inkLow,
-                    whiteSpace: "nowrap", opacity: .75,
-                  }}>
-                    Drag to rotate
-                  </div>
+                Put the file in public/videos/hero.mp4.
+            ─────────────────────────────────────────────────────────────── */}
+            <div style={{
+              position: "absolute", inset: 0,
+              background: `linear-gradient(135deg, ${T.hull} 0%, ${T.void} 60%)`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <div style={{ textAlign: "center", opacity: 0.35 }}>
+                <div style={{ fontSize: 48, marginBottom: 12 }}>▶</div>
+                <div className="fs-mono" style={{ fontSize: 11, letterSpacing: ".2em", textTransform: "uppercase", color: T.inkLow }}>
+                  Video coming soon
                 </div>
               </div>
             </div>
@@ -2652,14 +2554,14 @@ export default function ForeSecure() {
               {dedupedAlerts.slice(0, 3).map((item, i) => (
                 <Reveal key={item.url} delay={i * 90} from="up">
                   <button onClick={() => { setSelectedAlert(item); setPage("alerts"); window.scrollTo({ top: 0 }); }}
-                    className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : item.risk === "MEDIUM" ? " fs-card--med" : ""}`}
-                    style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
+                    className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : ""}`}
+                    style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: item.risk === "HIGH" ? T.riskHighBg : T.panel, borderColor: item.risk === "HIGH" ? T.riskHighBd : T.ridge }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span className="fs-mono" style={{
                         fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                         color: riskStyle(item.risk).fg,
                         background: "#FFFFFF",
-                        border: `1px solid ${riskStyle(item.risk).bd}`,
+                        border: `1px solid ${item.risk === "HIGH" ? riskStyle(item.risk).bd : T.ridge}`,
                         padding: "3px 8px", borderRadius: 4,
                       }}>{item.risk}</span>
                       <span className="fs-mono" style={{ fontSize: 11, color: T.ink }}>{item.tag}</span>
@@ -2815,7 +2717,7 @@ export default function ForeSecure() {
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                                 color: riskStyle(item.risk).fg,
                                 background: "#FFFFFF",
-                                border: `1px solid ${riskStyle(item.risk).bd}`,
+                                border: `1px solid ${item.risk === "HIGH" ? riskStyle(item.risk).bd : T.ridge}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.inkLow }}>{item.incidentType}</span>
@@ -2855,14 +2757,14 @@ export default function ForeSecure() {
                       .filter((a) => alertRiskFilter === "ALL" || a.risk === alertRiskFilter)
                       .map((item, i) => (
                         <Reveal key={item.url} delay={Math.min(i, 8) * 55}>
-                          <button onClick={() => setSelectedAlert(item)} className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : item.risk === "MEDIUM" ? " fs-card--med" : ""}`}
-                            style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: riskStyle(item.risk).bg, borderColor: riskStyle(item.risk).bd }}>
+                          <button onClick={() => setSelectedAlert(item)} className={`fs-card fs-card--hover${item.risk === "HIGH" ? " fs-card--high" : ""}`}
+                            style={{ display: "block", width: "100%", padding: 24, height: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: item.risk === "HIGH" ? T.riskHighBg : T.panel, borderColor: item.risk === "HIGH" ? T.riskHighBd : T.ridge }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <span className="fs-mono" style={{
                                 fontSize: 9.5, fontWeight: 500, letterSpacing: ".12em",
                                 color: riskStyle(item.risk).fg,
                                 background: "#FFFFFF",
-                                border: `1px solid ${riskStyle(item.risk).bd}`,
+                                border: `1px solid ${item.risk === "HIGH" ? riskStyle(item.risk).bd : T.ridge}`,
                                 padding: "3px 8px", borderRadius: 4,
                               }}>{item.risk}</span>
                               <span className="fs-mono" style={{ fontSize: 11, color: T.ink }}>{item.tag}</span>
@@ -2899,7 +2801,7 @@ export default function ForeSecure() {
                 <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> All alerts
               </button>
 
-              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh", background: riskDetailBg(selectedAlert.risk), borderColor: riskStyle(selectedAlert.risk).bd }}>
+              <div className="fs-split fs-card" style={{ overflow: "hidden", minHeight: "66vh", background: selectedAlert.risk === "HIGH" ? riskDetailBg(selectedAlert.risk) : T.panel, borderColor: selectedAlert.risk === "HIGH" ? riskStyle(selectedAlert.risk).bd : T.ridge }}>
                 <div style={{ padding: "34px 36px", display: "flex", flexDirection: "column", overflowY: "auto" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span className="fs-mono" style={{

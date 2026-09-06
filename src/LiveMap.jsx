@@ -339,8 +339,8 @@ export default function LiveMapPage({
             {visible.map((a) => {
               const on = selected && (selected.url || selected.id) === (a.url || a.id);
               // Whole-box tint by risk tier, matching the alert cards.
-              const bg = a.risk === "HIGH" ? T.riskHighBg : a.risk === "MEDIUM" ? T.riskMedBg : T.riskLowBg;
-              const bd = a.risk === "HIGH" ? T.riskHighBd : a.risk === "MEDIUM" ? T.riskMedBd : T.riskLowBd;
+              const bg = a.risk === "HIGH" ? T.riskHighBg : T.panel;
+              const bd = a.risk === "HIGH" ? T.riskHighBd : T.ridge;
               return (
                 <button key={a.url || a.id} onClick={() => focus(a)}
                   style={{
