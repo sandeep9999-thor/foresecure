@@ -1449,6 +1449,80 @@ function EscalationPath({ steps }) {
   );
 }
 
+/* ── HeroSlideshow ──────────────────────────────────────────────────────────
+   Two hero images crossfade every 5 seconds. Both images are loaded at full
+   resolution (no srcSet downscaling). The transition is a pure CSS opacity
+   fade — no blur, no transform, no quality loss. The inactive image sits at
+   opacity 0 but stays rendered so the browser keeps it decoded and the next
+   transition is instant (no re-decode flicker).
+
+   Images:
+     /images/brand/hero-1.jpg — command-centre room with globe on screen
+     /images/brand/hero-2.jpg — team in front of ForeSecure command centre
+   ────────────────────────────────────────────────────────────────────────── */
+const HERO_IMAGES = [
+  "/images/brand/hero-1.jpg",
+  "/images/brand/hero-2.jpg",
+];
+const SLIDE_DURATION  = 5000;  // ms each image is fully visible
+const FADE_DURATION   = 1500;  // ms crossfade transition
+
+function HeroSlideshow() {
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setActive((prev) => (prev + 1) % HERO_IMAGES.length);
+    }, SLIDE_DURATION + FADE_DURATION);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <section style={{
+      position: "relative", zIndex: 2,
+      width: "100%", minHeight: "88vh", overflow: "hidden",
+      background: "#000",   // black underlay so fade-in doesn't flash white
+    }}>
+      {HERO_IMAGES.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          aria-hidden="true"
+          // Preload both images — the browser keeps both decoded so switching
+          // is instant. fetchpriority="high" on the first ensures LCP is fast.
+          fetchPriority={i === 0 ? "high" : "low"}
+          decoding="async"
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center",
+            // No filter or transform — keeps the image at full native sharpness.
+            opacity: active === i ? 1 : 0,
+            transition: `opacity ${FADE_DURATION}ms ease-in-out`,
+            // will-change tells the compositor to promote this layer, making
+            // the opacity animation GPU-accelerated and butter-smooth.
+            willChange: "opacity",
+          }}
+        />
+      ))}
+
+      {/* Subtle bottom gradient so the page content below doesn't hard-cut */}
+      <div style={{
+        position: "absolute",
+        bottom: 0, left: 0, right: 0,
+        height: 120,
+        background: `linear-gradient(to bottom, rgba(238,242,247,0) 0%, ${T.void} 100%)`,
+        pointerEvents: "none",
+        zIndex: 1,
+      }} />
+    </section>
+  );
+}
+
 /* =========================================================== main component */
 
 export default function ForeSecure() {
@@ -2469,36 +2543,11 @@ export default function ForeSecure() {
             <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1,
               background: `linear-gradient(180deg, transparent 68%, ${T.void} 100%)` }} />
 
-          {/* ---- HERO: video placeholder — drop your video in here ---- */}
-          {/* Replace the <video> src once you have the clip. The container is
-              full-width, 88vh tall, ready for an autoplay/muted/loop video.
-              The placeholder keeps the section from collapsing in the meantime. */}
-          <section style={{ position: "relative", zIndex: 2, overflow: "hidden", minHeight: "88vh", background: T.void, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {/* ── VIDEO GOES HERE ──────────────────────────────────────────
-                When you have the clip, replace the placeholder div below with:
-
-                <video
-                  src="/videos/hero.mp4"
-                  autoPlay muted loop playsInline
-                  style={{ width: "100%", height: "100%", objectFit: "cover",
-                           position: "absolute", inset: 0 }}
-                />
-
-                Put the file in public/videos/hero.mp4.
-            ─────────────────────────────────────────────────────────────── */}
-            <div style={{
-              position: "absolute", inset: 0,
-              background: `linear-gradient(135deg, ${T.hull} 0%, ${T.void} 60%)`,
-              display: "flex", alignItems: "center", justifyContent: "center",
-            }}>
-              <div style={{ textAlign: "center", opacity: 0.35 }}>
-                <div style={{ fontSize: 48, marginBottom: 12 }}>▶</div>
-                <div className="fs-mono" style={{ fontSize: 11, letterSpacing: ".2em", textTransform: "uppercase", color: T.inkLow }}>
-                  Video coming soon
-                </div>
-              </div>
-            </div>
-          </section>
+          {/* ---- HERO: crossfade image slideshow ---- */}
+          {/* Two images alternate every 5 seconds with a 1.5s crossfade.
+              Images are served at full resolution — no filters or transforms
+              that would reduce sharpness. objectFit: cover fills the hero. */}
+          <HeroSlideshow />
 
           {/* ---- COVERAGE DOMAINS (not numbered — not a sequence) ---- */}
           <section className="fs-wrap" style={{ position: "relative", zIndex: 2, paddingTop: 128, paddingBottom: 56 }}>
