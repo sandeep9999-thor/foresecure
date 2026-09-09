@@ -1467,7 +1467,7 @@ const HERO_IMAGES = [
 const SLIDE_DURATION  = 5000;  // ms each image is fully visible
 const FADE_DURATION   = 1500;  // ms crossfade transition
 
-function HeroSlideshow() {
+function HeroSlideshow({ activeCount = 0 }) {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -1481,43 +1481,132 @@ function HeroSlideshow() {
     <section style={{
       position: "relative", zIndex: 2,
       width: "100%", minHeight: "88vh", overflow: "hidden",
-      background: "#000",   // black underlay so fade-in doesn't flash white
+      background: "#000",
     }}>
+      {/* ── Images ── */}
       {HERO_IMAGES.map((src, i) => (
         <img
           key={src}
           src={src}
           alt=""
           aria-hidden="true"
-          // Preload both images — the browser keeps both decoded so switching
-          // is instant. fetchpriority="high" on the first ensures LCP is fast.
           fetchPriority={i === 0 ? "high" : "low"}
           decoding="async"
           style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: "center",
-            // No filter or transform — keeps the image at full native sharpness.
+            position: "absolute", inset: 0,
+            width: "100%", height: "100%",
+            objectFit: "cover", objectPosition: "center",
             opacity: active === i ? 1 : 0,
             transition: `opacity ${FADE_DURATION}ms ease-in-out`,
-            // will-change tells the compositor to promote this layer, making
-            // the opacity animation GPU-accelerated and butter-smooth.
             willChange: "opacity",
           }}
         />
       ))}
 
-      {/* Subtle bottom gradient so the page content below doesn't hard-cut */}
+      {/* ── Left-side scrim so text is readable over the image ── */}
       <div style={{
-        position: "absolute",
-        bottom: 0, left: 0, right: 0,
-        height: 120,
+        position: "absolute", inset: 0,
+        background: "linear-gradient(90deg, rgba(0,0,0,0.58) 0%, rgba(0,0,0,0.35) 38%, rgba(0,0,0,0) 62%)",
+        zIndex: 1, pointerEvents: "none",
+      }} />
+
+      {/* ── Text content — left column, over the scrim ── */}
+      <div style={{
+        position: "absolute", inset: 0, zIndex: 2,
+        display: "flex", alignItems: "center",
+        paddingLeft: "clamp(28px, 6vw, 100px)",
+        paddingRight: "clamp(28px, 3vw, 40px)",
+        paddingTop: 24, paddingBottom: 40,
+      }}>
+        <div style={{ maxWidth: 540, animation: "fs-fade-up .9s cubic-bezier(.22,1,.36,1) both" }}>
+
+          {/* Eyebrow */}
+          {activeCount > 0 && (
+            <div style={{
+              display: "inline-flex", alignItems: "center", gap: 8,
+              fontFamily: "'IBM Plex Mono', monospace",
+              fontSize: 11, fontWeight: 600, letterSpacing: ".16em",
+              textTransform: "uppercase", color: "rgba(255,255,255,0.85)",
+              marginBottom: 22,
+            }}>
+              <span style={{
+                width: 7, height: 7, borderRadius: "50%",
+                background: "#ff4444",
+                boxShadow: "0 0 6px #ff4444",
+                animation: "fs-ping 1.4s ease-in-out infinite",
+                display: "inline-block",
+              }} />
+              {activeCount} events on watch
+            </div>
+          )}
+
+          {/* Headline */}
+          <h1 style={{
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontSize: "clamp(32px, 4.2vw, 58px)",
+            fontWeight: 700, lineHeight: 1.05,
+            letterSpacing: "-.03em",
+            color: "#FFFFFF",
+            margin: 0,
+            textShadow: "0 2px 24px rgba(0,0,0,0.4)",
+          }}>
+            Know your people<br />
+            are safe.<br />
+            <span style={{ color: "#F4C430" }}>Before you're asked.</span>
+          </h1>
+
+          {/* Tagline */}
+          <div style={{
+            display: "flex", alignItems: "center", gap: 14,
+            marginTop: 22,
+            animation: "fs-fade-up 1s cubic-bezier(.22,1,.36,1) .2s both",
+          }}>
+            <span style={{ width: 32, height: 1.5, background: "#F4C430", flexShrink: 0 }} />
+            <span style={{
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 16.5, fontWeight: 500,
+              color: "rgba(255,255,255,0.90)",
+              letterSpacing: "-.01em",
+            }}>
+              Monitor. Assess. Respond.
+            </span>
+          </div>
+
+          {/* Body copy */}
+          <p style={{
+            fontFamily: "'Inter', sans-serif",
+            fontSize: 15.5, color: "rgba(255,255,255,0.78)",
+            lineHeight: 1.65, marginTop: 20, maxWidth: 440,
+            animation: "fs-fade-up 1s cubic-bezier(.22,1,.36,1) .35s both",
+          }}>
+            ForeSecure watches every site and every itinerary against live
+            global conditions, then alerts only the people actually exposed —
+            with the action you want them to take.
+          </p>
+        </div>
+      </div>
+
+      {/* ── Slide indicators (dots) ── */}
+      <div style={{
+        position: "absolute", bottom: 28, left: "50%",
+        transform: "translateX(-50%)",
+        display: "flex", gap: 8, zIndex: 3,
+      }}>
+        {HERO_IMAGES.map((_, i) => (
+          <div key={i} style={{
+            width: active === i ? 22 : 7,
+            height: 7, borderRadius: 4,
+            background: active === i ? "#F4C430" : "rgba(255,255,255,0.4)",
+            transition: "width 0.4s ease, background 0.4s ease",
+          }} />
+        ))}
+      </div>
+
+      {/* ── Bottom page-color fade ── */}
+      <div style={{
+        position: "absolute", bottom: 0, left: 0, right: 0, height: 100,
         background: `linear-gradient(to bottom, rgba(238,242,247,0) 0%, ${T.void} 100%)`,
-        pointerEvents: "none",
-        zIndex: 1,
+        pointerEvents: "none", zIndex: 2,
       }} />
     </section>
   );
@@ -2547,7 +2636,7 @@ export default function ForeSecure() {
           {/* Two images alternate every 5 seconds with a 1.5s crossfade.
               Images are served at full resolution — no filters or transforms
               that would reduce sharpness. objectFit: cover fills the hero. */}
-          <HeroSlideshow />
+          <HeroSlideshow activeCount={activeCount} />
 
           {/* ---- COVERAGE DOMAINS (not numbered — not a sequence) ---- */}
           <section className="fs-wrap" style={{ position: "relative", zIndex: 2, paddingTop: 128, paddingBottom: 56 }}>
