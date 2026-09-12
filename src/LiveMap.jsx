@@ -1,18 +1,19 @@
-import React, { useEffect, useRef, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import {
   MapPin, Newspaper, Clock, ExternalLink, MapPinned, RefreshCw,
   X, Layers, AlertTriangle, Crosshair, List, Globe2,
 } from "lucide-react";
 import { T } from "./theme";
-import ThreatGlobe from "./Globe";
+import LeafletMapView from "./LeafletMapView";
 
 /* ===========================================================================
    LiveMapPage — every geolocated alert on one world map.
 
-   Leaflet is loaded at runtime from a CDN (no npm dependency, no build step,
-   no API key, no billing). It plots many custom-coloured pins on free
-   OpenStreetMap tiles and zooms to street level. If the CDN is unreachable,
-   the page degrades to the list view instead of showing a broken map.
+   Uses Leaflet + free OpenStreetMap/CARTO tiles (via LeafletMapView) so
+   multiple coloured event pins can be plotted on a real, zoomable map — with
+   no API key and no billing account required, ever. If the Leaflet CDN is
+   unreachable, the page degrades to the list view instead of showing a
+   broken map.
 
    Honest by design: alerts whose headline never matched the gazetteer have
    no coordinates and cannot be plotted. Rather than hide them, the page
@@ -44,37 +45,6 @@ function isPlottable(loc) {
   return Boolean(loc) && coord(loc.lat, 90) !== null && coord(loc.lng, 180) !== null;
 }
 
-/* Loads Leaflet once from a CDN and resolves with the global L. No npm
-   dependency, no build step, no API key, no billing — free OpenStreetMap
-   tiles. If the CDN is unreachable the page degrades to the list view. */
-const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-// Light "positron" basemap — clean and readable, free, no key.
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
-const TILE_ATTR =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
-
-let leafletPromise = null;
-function loadLeaflet() {
-  if (leafletPromise) return leafletPromise;
-  leafletPromise = new Promise((resolve, reject) => {
-    if (window.L) return resolve(window.L);
-    if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) {
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = LEAFLET_CSS;
-      document.head.appendChild(link);
-    }
-    const script = document.createElement("script");
-    script.src = LEAFLET_JS;
-    script.async = true;
-    script.onload = () => resolve(window.L);
-    script.onerror = () => reject(new Error("Leaflet failed to load"));
-    document.head.appendChild(script);
-  });
-  return leafletPromise;
-}
-
 // Category → simple white SVG glyph (drawn inside the coloured pin). Kept as
 // minimal stroke icons so they read at ~30px. Falls back to a dot for unknown.
 function categoryGlyph(tag) {
@@ -93,24 +63,6 @@ function categoryGlyph(tag) {
   return '<path d="M12 4l9 16H3z M12 10v4 M12 17v.5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
 }
 
-/* A pin: a coloured circle (colour = risk tier) holding a white category icon,
-   with a CSS ping ring for HIGH. Sized so the icon reads clearly. */
-function markerHtml(risk, tag) {
-  const c = RISK_COLOR(risk);
-  const d = risk === "HIGH" ? 34 : risk === "MEDIUM" ? 30 : 26;
-  const ping =
-    risk === "HIGH"
-      ? `<span style="position:absolute;inset:-4px;border-radius:50%;background:${c};opacity:.4;animation:fsm-ping 1.9s cubic-bezier(0,0,.2,1) infinite"></span>`
-      : "";
-  return `
-    <span style="position:relative;display:flex;align-items:center;justify-content:center;width:${d}px;height:${d}px">
-      ${ping}
-      <span style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:${c};border:2px solid #fff;box-shadow:0 2px 6px rgba(15,40,80,.4)">
-        <svg viewBox="0 0 24 24" width="${Math.round(d * 0.56)}" height="${Math.round(d * 0.56)}">${categoryGlyph(tag)}</svg>
-      </span>
-    </span>`;
-}
-
 export default function LiveMapPage({
   alerts = [],
   loading,
@@ -119,12 +71,7 @@ export default function LiveMapPage({
   onRefresh,
   timeAgo,
 }) {
-  const mapRef = useRef(null);
-  const mapObj = useRef(null);
-  const markersRef = useRef([]);
-  const [ready, setReady] = useState(false);
   const [globeFocus, setGlobeFocus] = useState(null);
-  const [mapError, setMapError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [riskFilter, setRiskFilter] = useState("ALL");
   const [showUnmapped, setShowUnmapped] = useState(false);
@@ -150,39 +97,6 @@ export default function LiveMapPage({
   );
 
   const coverage = alerts.length ? Math.round((mapped.length / alerts.length) * 100) : 0;
-
-  /* --- Leaflet map removed: the Live Dashboard is globe-only now. The init
-     effect is disabled so no map tiles load or render behind the globe. The
-     Leaflet loader/helpers are kept in the file in case the map returns. --- */
-  useEffect(() => {
-    // no-op: globe-only view
-  }, []);
-
-  /* --- redraw markers whenever the visible set changes --- */
-  useEffect(() => {
-    const L = window.L;
-    if (!ready || !L || !mapObj.current) return;
-    // clear old markers
-    (markersRef.current || []).forEach((m) => m.remove());
-    markersRef.current = [];
-
-    visible.forEach((a) => {
-      const lat = coord(a.location.lat, 90);
-      const lng = coord(a.location.lng, 180);
-      if (lat === null || lng === null) return;
-      const size = a.risk === "HIGH" ? 34 : a.risk === "MEDIUM" ? 30 : 26;
-      const icon = L.divIcon({
-        html: markerHtml(a.risk, a.tag),
-        className: "fsm-marker",
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
-      });
-      const marker = L.marker([lat, lng], { icon, riseOnHover: true })
-        .addTo(mapObj.current)
-        .on("click", () => setSelected(a));
-      markersRef.current.push(marker);
-    });
-  }, [ready, visible]);
 
   /* --- fly to a selection made from the list --- */
   function focus(a) {
@@ -215,22 +129,8 @@ export default function LiveMapPage({
   return (
     <section className="fs-wrap" style={{ paddingTop: 40, paddingBottom: 90 }}>
       <style>{`
-        @keyframes fsm-ping { 75%,100% { transform: scale(2.4); opacity: 0; } }
-        .fsm-marker { background: none; border: none; }
         .fsm-shell { position: relative; border-radius: 16px; overflow: hidden;
           border: 1px solid ${T.ridge}; background: ${T.hull}; }
-        .fsm-canvas { width: 100%; height: 100%; background: ${T.void}; }
-        .leaflet-container { background: ${T.void} !important; font-family: 'Inter', sans-serif; }
-        .leaflet-control-attribution {
-          background: rgba(255,255,255,.85) !important; color: ${T.inkLow} !important;
-          font-size: 10px !important; border: none !important;
-        }
-        .leaflet-control-attribution a { color: ${T.inkMid} !important; }
-        .leaflet-bar a {
-          background: ${T.panel} !important; color: ${T.ink} !important;
-          border-color: ${T.ridge} !important;
-        }
-        .leaflet-bar a:hover { background: ${T.ridge} !important; }
         .fsm-layout { display: grid; grid-template-columns: 330px 1fr; gap: 16px; }
         @media (max-width: 900px) {
           .fsm-layout { grid-template-columns: 1fr; }
@@ -366,15 +266,16 @@ export default function LiveMapPage({
           </div>
         </div>
 
-        {/* map / globe */}
+        {/* map */}
         <div className="fsm-shell" style={{ height: 560 }}>
-          <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: T.void }}>
-            <div style={{ width: "100%", height: "100%", maxWidth: 640 }}>
-              <ThreatGlobe events={visible} onMarkerClick={(e) => setSelected(e)} focusTarget={globeFocus} selectedEvent={selected} />
-            </div>
-          </div>
+          <LeafletMapView
+            events={visible}
+            onMarkerClick={(e) => setSelected(e)}
+            focusTarget={globeFocus}
+            selectedEvent={selected}
+          />
 
-          {/* selection card floating over the globe */}
+          {/* selection card floating over the map */}
           {selected && (
             <div className="fs-card" style={{
               position: "absolute", left: 16, bottom: 16, right: 16, maxWidth: 420,

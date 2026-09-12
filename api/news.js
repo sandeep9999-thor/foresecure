@@ -142,7 +142,7 @@ function classifyRisk(title) {
   // MEDIUM — serious but contained: active violence, real disruption, or an
   // unrest word paired with a severity/scale signal. A bare "protest" without
   // any escalation cue is minor and falls through to LOW below.
-  const mediumStrong = /killed|shooting|stabbing|\battack|building (fire|collapse)|factory fire|major fire|massive fire|blaze|gas leak|stampede|communal (clash|violence|tension)|lathi ?charge|\bbandh\b|hartal|flood|landslide|derail|outbreak|section 144|internet (shut|suspend)|curfew|lockdown/i;
+  const mediumStrong = /killed|shooting|stabbing|\battack|shelling|bombard|building (fire|collapse)|factory fire|major fire|massive fire|blaze|gas leak|stampede|communal (clash|violence|tension)|lathi ?charge|\bbandh\b|hartal|flood|landslide|derail|outbreak|section 144|internet (shut|suspend)|curfew|lockdown/i;
   const unrestWord = /riot|protest|clash|unrest|demonstration|strike/i;
   const scaleSignal = /violen|injured|hurt|dead|tear ?gas|water cannon|arson|storm|thousands|hundreds|erupt|escalat|intensif|shut ?down/i;
   if (mediumStrong.test(title) || (unrestWord.test(title) && scaleSignal.test(title))) return "MEDIUM";
@@ -602,6 +602,31 @@ const GLOBAL_FEEDS = [
   "https://feeds.skynews.com/feeds/rss/world.xml",
   "https://feeds.nbcnews.com/nbcnews/public/world",
   "https://www.reutersagency.com/feed/?best-topics=world&post_type=best",
+  // Reddit — free, no API key, no rate-limit wall (unlike Twitter/X, which
+  // killed free RSS/API access entirely: reading tweets now needs a paid
+  // developer account, ~$100/mo minimum). Reddit's own communities often
+  // break safety-relevant news (unrest, disasters, security incidents)
+  // faster than wire services get to it. Subreddits chosen to match
+  // ForeSecure's risk categories, not general chatter.
+  "https://www.reddit.com/r/worldnews/.rss",         // general breaking world news
+  "https://www.reddit.com/r/geopolitics/.rss",        // conflict / political risk
+  "https://www.reddit.com/r/disaster/.rss",           // natural disasters
+  "https://www.reddit.com/r/UkrainianConflict/.rss",  // active conflict tracking
+  "https://www.reddit.com/r/CredibleDefense/.rss",    // vetted security/defense analysis
+  // Telegram — public channels have NO native RSS (unlike Reddit). Telegram
+  // only serves a plain HTML preview at t.me/s/<channel>, no XML. RSSHub is
+  // an open-source bridge that scrapes that HTML and republishes it as RSS;
+  // this uses RSSHub's free public instance since self-hosting is out of
+  // scope here. Be aware this is the LEAST reliable source in the whole feed
+  // list — the public instance gets rate-limited or blocked by Telegram
+  // periodically, and can go down with no warning. The 4s timeout + cache
+  // already in place means a dead RSSHub simply contributes nothing that
+  // cycle, same as any other dead feed — it won't hang or break /api/news.
+  // Channels chosen for crisis/breaking-news signal, not general chatter.
+  "https://rsshub.app/telegram/channel/breaking_news",     // Breaking News Now
+  "https://rsshub.app/telegram/channel/ntdaily",            // NTD breaking wire
+  "https://rsshub.app/telegram/channel/RALee85",            // conflict/OSINT analysis
+  "https://rsshub.app/telegram/channel/UkraineNow",         // Ukraine conflict updates
 ];
 
 // USGS — significant earthquakes over the last day, magnitude 4.5+, worldwide.
@@ -657,11 +682,47 @@ function parseRSS(xml) {
     const description = extractTag(block, "description");
     if (title && link) items.push({ title, link, pubDate, description });
   }
+  // Reddit (and Atom feeds generally — YouTube, Mastodon) don't use classic
+  // RSS <item> blocks, they use Atom <entry> blocks with a self-closing
+  // <link href="..."/> instead of a <link>text</link>, and <updated>/<summary>
+  // instead of <pubDate>/<description>. Without this, every Reddit feed above
+  // would silently return zero items — parseRSS would find no <item> tags and
+  // just move on, no error, no article, nothing.
+  if (items.length === 0 && /<entry[\s>]/.test(xml)) {
+    const entryRe = /<entry[\s>][\s\S]*?<\/entry>/g;
+    let em;
+    while ((em = entryRe.exec(xml)) !== null) {
+      const block = em[0];
+      const title = extractTag(block, "title");
+      // Atom link is an attribute, not tag content: <link href="..." />
+      const linkMatch = /<link[^>]*href="([^"]+)"/.exec(block);
+      const link = linkMatch ? decodeEntities(linkMatch[1]) : "";
+      const pubDate = extractTag(block, "updated") || extractTag(block, "published");
+      const description = extractTag(block, "summary") || extractTag(block, "content");
+      if (title && link) items.push({ title, link, pubDate, description });
+    }
+  }
   return items;
 }
 function sourceFromUrl(url) {
   try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    // Reddit: every subreddit's RSS shares the same hostname, so without this
+    // every Reddit item would show source "reddit.com" — useless for telling
+    // r/worldnews apart from r/geopolitics. Pull the subreddit from the path.
+    if (host.includes("reddit.com")) {
+      const m = u.pathname.match(/\/r\/([^/]+)/);
+      return m ? `r/${m[1]}` : "Reddit";
+    }
+    // Telegram (via RSSHub bridge): the hostname is always rsshub.app
+    // regardless of which channel it's proxying, so — same problem as
+    // Reddit — every item would otherwise show source "rsshub.app". Pull
+    // the actual channel name out of the path instead.
+    if (host.includes("rsshub.app") && u.pathname.includes("/telegram/channel/")) {
+      const m = u.pathname.match(/\/telegram\/channel\/([^/]+)/);
+      return m ? `Telegram: ${m[1]}` : "Telegram";
+    }
     if (host.includes("bbc")) return "BBC News";
     if (host.includes("theguardian")) return "The Guardian";
     if (host.includes("aljazeera")) return "Al Jazeera";
