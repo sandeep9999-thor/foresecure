@@ -22,10 +22,14 @@ import { T } from "./theme";
 
 const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
 const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-// Light "positron" basemap — clean, readable, free, no key.
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+// Standard OpenStreetMap tiles — no key needed. (CARTO's free "positron"
+// basemap used here before now returns an "API KEY REQUIRED" watermark over
+// every tile, which is what broke the dashboard map.) OSM's tile policy allows
+// light use like this with the attribution below; if traffic ever grows,
+// move to a keyed provider rather than leaning on OSM's volunteer servers.
+const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTR =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 let leafletPromise = null;
 function loadLeaflet() {
@@ -124,7 +128,7 @@ export default function LeafletMapView({ events = [], onMarkerClick = null, focu
           attributionControl: true,
         });
         L.control.zoom({ position: "bottomright" }).addTo(map);
-        L.tileLayer(TILE_URL, { attribution: TILE_ATTR, subdomains: "abcd", maxZoom: 19 }).addTo(map);
+        L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(map);
         mapObjRef.current = map;
         setReady(true);
       })

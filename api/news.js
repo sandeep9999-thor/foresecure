@@ -452,6 +452,45 @@ const REGION_LABELS = {
 // ---------------------------------------------------------------------------
 // FEEDS
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// NEWS CHANNELS + SOCIAL (free routes)
+// ---------------------------------------------------------------------------
+// TV channels themselves publish no feed, but two free things stand in for
+// them: (1) every YouTube channel has an Atom feed of its latest uploads — no
+// key, no quota — and (2) the big Indian TV groups run web newsrooms with RSS.
+// Social: Bluesky exposes an RSS feed per profile. X/Twitter is NOT here: it
+// still needs a paid API plan, and the free bridges for it are dead.
+//
+// The channel IDs below were written from memory and could not be tested when
+// they were added. A wrong ID simply returns nothing (the feed is skipped), and
+// /api/news?health=1 lists every feed that is dead so they can be fixed.
+// To add a channel: find its channel ID (YouTube > channel > About > Share >
+// Copy channel ID) and add it to YT_NAMES, then to YT_GLOBAL or YT_INDIA.
+const YT_NAMES = {
+  "UCNye-wNBqNL5ZzHSJj3l8Bg": "Al Jazeera English",
+  "UCknLrEdhRCp1aegoMqRaCZg": "DW News",
+  "UCQfwfsi5VrQ8yKZ-UWmAEFg": "France 24 English",
+  "UCoMdktPbSTixAyNGwb-UYkQ": "Sky News",
+  "UC16niRr50-MSBwiO3YDb3RA": "BBC News",
+  "UCSrZ3UV4jOidv8ppoVuvW9Q": "Euronews",
+  "UC7fWeaHhqgM4Ry-RMpM2YYw": "TRT World",
+  "UCupvZG-5ko_eiXAupbDfxWw": "CNN",
+  "UC_gUM8rL-Lrg6O3adPW9K1g": "WION",
+  "UCZFMm1mMw0F81Z37aaEzTUA": "NDTV",
+  "UCYPvAwZP8pZhSMW8qs7cVCw": "India Today",
+  "UC6RJ7-PaXg6TIH2BzZfTV7w": "Times Now",
+};
+const ytFeed = (id) => `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
+const YT_GLOBAL = [
+  "UCNye-wNBqNL5ZzHSJj3l8Bg", "UCknLrEdhRCp1aegoMqRaCZg", "UCQfwfsi5VrQ8yKZ-UWmAEFg",
+  "UCoMdktPbSTixAyNGwb-UYkQ", "UC16niRr50-MSBwiO3YDb3RA", "UCSrZ3UV4jOidv8ppoVuvW9Q",
+  "UC7fWeaHhqgM4Ry-RMpM2YYw", "UCupvZG-5ko_eiXAupbDfxWw",
+];
+const YT_INDIA = [
+  "UC_gUM8rL-Lrg6O3adPW9K1g", "UCZFMm1mMw0F81Z37aaEzTUA",
+  "UCYPvAwZP8pZhSMW8qs7cVCw", "UC6RJ7-PaXg6TIH2BzZfTV7w",
+];
+
 const DIRECT_REGION_FEEDS = {
   APAC: [
     "https://feeds.bbci.co.uk/news/world/asia/rss.xml",
@@ -511,6 +550,12 @@ const DIRECT_REGION_FEEDS = {
     "https://www.newindianexpress.com/States/Andhra_Pradesh/rssfeed/?id=184&getXmlFeed=true",
     "https://www.telegraphindia.com/rss/west-bengal.xml",
     "https://www.tribuneindia.com/rss/feed?catId=17", // Punjab/Haryana/Chandigarh
+    // TV news groups' web newsrooms (the channels themselves have no feed)
+    "https://www.indiatoday.in/rss/1206578",                       // India Today
+    "https://www.news18.com/commonfeeds/v1/eng/rss/india.xml",     // News18
+    "https://zeenews.india.com/rss/india-national-news.xml",       // Zee News
+    // YouTube news channels (Atom feeds of latest uploads)
+    ...YT_INDIA.map(ytFeed),
   ],
   EMEA: [
     // General world desks
@@ -627,6 +672,14 @@ const GLOBAL_FEEDS = [
   "https://rsshub.app/telegram/channel/ntdaily",            // NTD breaking wire
   "https://rsshub.app/telegram/channel/RALee85",            // conflict/OSINT analysis
   "https://rsshub.app/telegram/channel/UkraineNow",         // Ukraine conflict updates
+  // YouTube news channels (Atom feeds of latest uploads; no key needed)
+  ...YT_GLOBAL.map(ytFeed),
+  // Bluesky — per-profile RSS, free. Handles are the outlets' domains; wrong
+  // ones just return nothing (see /api/news?health=1).
+  "https://bsky.app/profile/apnews.com/rss",
+  "https://bsky.app/profile/npr.org/rss",
+  "https://bsky.app/profile/aljazeera.com/rss",
+  "https://bsky.app/profile/theguardian.com/rss",
 ];
 
 // USGS — significant earthquakes over the last day, magnitude 4.5+, worldwide.
@@ -697,8 +750,11 @@ function parseRSS(xml) {
       // Atom link is an attribute, not tag content: <link href="..." />
       const linkMatch = /<link[^>]*href="([^"]+)"/.exec(block);
       const link = linkMatch ? decodeEntities(linkMatch[1]) : "";
-      const pubDate = extractTag(block, "updated") || extractTag(block, "published");
-      const description = extractTag(block, "summary") || extractTag(block, "content");
+      // Prefer <published>: YouTube's <updated> shifts when a video is merely
+      // edited, which would let old uploads slip past the age filter.
+      const pubDate = extractTag(block, "published") || extractTag(block, "updated");
+      const description =
+        extractTag(block, "summary") || extractTag(block, "content") || extractTag(block, "media:description");
       if (title && link) items.push({ title, link, pubDate, description });
     }
   }
@@ -722,6 +778,16 @@ function sourceFromUrl(url) {
     if (host.includes("rsshub.app") && u.pathname.includes("/telegram/channel/")) {
       const m = u.pathname.match(/\/telegram\/channel\/([^/]+)/);
       return m ? `Telegram: ${m[1]}` : "Telegram";
+    }
+    // YouTube: all channel feeds share one URL path; the channel_id says which.
+    if (host.includes("youtube.com")) {
+      const id = u.searchParams.get("channel_id");
+      return YT_NAMES[id] ? `YouTube: ${YT_NAMES[id]}` : "YouTube";
+    }
+    // Bluesky: the handle is in the path (/profile/<handle>/rss).
+    if (host.includes("bsky.app")) {
+      const m = u.pathname.match(/\/profile\/([^/]+)/);
+      return m ? `Bluesky: ${m[1]}` : "Bluesky";
     }
     if (host.includes("bbc")) return "BBC News";
     if (host.includes("theguardian")) return "The Guardian";
@@ -866,7 +932,46 @@ function buildQuakeItem(q) {
   };
 }
 
+// Fetches every configured feed once and reports which ones return items.
+// Open /api/news?health=1 on the deployed site. It runs from Vercel's servers,
+// which is the vantage point that matters: some sources (Reddit especially)
+// block cloud IPs even though they work fine from a home browser.
+async function checkFeed(url) {
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ForeSecureBot/1.0)" },
+      signal: ctrl.signal,
+    });
+    if (!r.ok) return { url, status: r.status, items: 0, ms: Date.now() - started };
+    const xml = await r.text();
+    return { url, status: r.status, items: parseRSS(xml).length, ms: Date.now() - started };
+  } catch (e) {
+    return { url, status: e && e.name === "AbortError" ? "timeout" : "error", items: 0, ms: Date.now() - started };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function feedHealth(res) {
+  const urls = [...new Set([...Object.values(DIRECT_REGION_FEEDS).flat(), ...GLOBAL_FEEDS])];
+  const results = await Promise.all(urls.map(checkFeed));
+  const dead = results.filter((r) => r.items === 0);
+  const working = results.filter((r) => r.items > 0);
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).json({
+    checked: results.length,
+    working: working.length,
+    dead: dead.length,
+    deadFeeds: dead.map(({ url, status, ms }) => ({ url, status, ms })),
+    workingFeeds: working.map(({ url, items, ms }) => ({ url, items, ms })),
+  });
+}
+
 export default async function handler(req, res) {
+  if (req.query && req.query.health) return feedHealth(res);
   try {
     const [directResultsArr, globalRaw, quakes] = await Promise.all([
       Promise.all(
