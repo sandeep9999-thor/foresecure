@@ -3,6 +3,12 @@ import ReactDOM from "react-dom/client";
 import { ClerkProvider, SignIn, useAuth, UserButton } from "@clerk/clerk-react";
 import App from "./App.jsx";
 
+/* LOGIN SWITCH — set to true to put the site behind the login page again.
+   While false, everyone goes straight to the site. All the login code below
+   (GatedApp, the Clerk sign-in screen) is left in place, so turning it back on
+   is changing this one word and pushing. */
+const REQUIRE_LOGIN = false;
+
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 if (!PUBLISHABLE_KEY) {
@@ -111,7 +117,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       publishableKey={PUBLISHABLE_KEY}
       afterSignOutUrl="/"
     >
-      <GatedApp />
+      {REQUIRE_LOGIN ? <GatedApp /> : <App />}
     </ClerkProvider>
   </React.StrictMode>
 );
