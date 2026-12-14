@@ -13,6 +13,7 @@ import {
 import ThreatGlobe from "./Globe";
 import LiveMapPage from "./LiveMap";
 import { T, FONTS } from "./theme";
+import EmployeesPage from "./EmployeesPage";
 
 /* ===========================================================================
    ForeSecure — Global Employee Safety & Risk Intelligence
@@ -3484,6 +3485,8 @@ export default function ForeSecure() {
       )}
 
       {/* ================================================== EVENT HISTORY */}
+      {page === "employees" && <EmployeesPage onBack={() => setPage("home")} />} 
+        
       {page === "history" && (
         <section className="fs-wrap" style={{ maxWidth: 1240, paddingTop: 44, paddingBottom: 100 }}>
           <button onClick={() => setPage("home")} className="fs-navlink"
@@ -3727,6 +3730,10 @@ export default function ForeSecure() {
           >
             Event history
           </button>
+          <button onClick={() => setPage("employees")} className="fs-navlink"
+  style={{ fontSize: 12, textDecoration: "underline", textUnderlineOffset: 3 }}>
+  Employees
+</button>
         </div>
       </footer>
     </div>
