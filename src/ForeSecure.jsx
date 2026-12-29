@@ -1259,7 +1259,7 @@ function AdvisoryModal({ open, form, setForm, password, setPassword, submitting,
           </label>
           <div style={{ display: "flex", gap: 12 }}>
             <label className="fs-field" style={{ flex: 1 }}><span>Risk level</span>
-              <select value={form.risk} onChange={set("risk")}><option value="HIGH">High</option><option value="MEDIUM">Medium</option></select>
+              <select value={form.risk} onChange={set("risk")}><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select>
             </label>
             <label className="fs-field" style={{ flex: 1 }}><span>Region</span>
               <select value={form.region} onChange={set("region")}>
@@ -3538,6 +3538,7 @@ export default function ForeSecure() {
                   <option value="">Any risk</option>
                   <option value="HIGH">High</option>
                   <option value="MEDIUM">Medium</option>
+                  <option value="LOW">Low</option>
                 </select>
               </label>
               <label className="fs-field">
@@ -3613,9 +3614,9 @@ export default function ForeSecure() {
                           <span style={{
                             display: "inline-block", padding: "3px 9px", borderRadius: 20,
                             fontSize: 10.5, fontWeight: 600, letterSpacing: ".03em",
-                            color: ev.risk === "HIGH" ? T.red : T.amber,
-                            background: ev.risk === "HIGH" ? T.redWash : "rgba(232,163,61,.1)",
-                            border: `1px solid ${ev.risk === "HIGH" ? T.redDim : "rgba(232,163,61,.3)"}`,
+                            color: riskStyle(ev.risk).fg,
+                            background: "#FFFFFF",
+                            border: `1px solid ${ev.risk === "HIGH" ? riskStyle(ev.risk).bd : T.ridge}`,
                           }}>
                             {ev.risk}
                           </span>

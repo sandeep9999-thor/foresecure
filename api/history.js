@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     const region = ["APAC", "INDIA", "EMEA", "AMERICAS"].includes(req.query.region)
       ? req.query.region
       : null;
-    const risk = ["HIGH", "MEDIUM"].includes(req.query.risk) ? req.query.risk : null;
+    const risk = ["HIGH", "MEDIUM", "LOW"].includes(req.query.risk) ? req.query.risk : null;
     const tag = req.query.tag || null;
     const q = req.query.q ? `%${req.query.q}%` : null;
 

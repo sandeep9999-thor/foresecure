@@ -32,6 +32,19 @@ const BROAD_PLACES = new Set([
   "California", "Florida", "Texas", "Mindanao", "Sumatra", "Sulawesi", "West Bank",
 ]);
 
+// True when an alert's pin is precise enough to compare with someone's
+// workplace. news.js tags every location with a level ("city", "state" or
+// "country") and marks pins guessed from a feed's city desk as inferred; only
+// real city-level pins (and earthquakes, which have exact coordinates) pass.
+// Older cached items that have no level yet fall back to the name list above.
+function isPinPrecise(a) {
+  if (a.source === "USGS") return true;
+  const loc = a.location;
+  if (!loc || loc.inferred) return false;
+  if (loc.level) return loc.level === "city";
+  return !BROAD_PLACES.has(loc.name);
+}
+
 function siteUrl() {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, "");
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
@@ -59,7 +72,7 @@ export default async function handler(req, res) {
       .filter((a) => {
         if (!a.url || !a.location || seen.has(a.url)) return false;
         seen.add(a.url);
-        return a.source === "USGS" || !BROAD_PLACES.has(a.location.name);
+        return isPinPrecise(a);
       });
 
     const employees = await listEmployees();

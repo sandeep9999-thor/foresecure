@@ -113,15 +113,25 @@ const THREAT_TERMS = new RegExp(
 //    "bloodbath", the celebrity death. --
 const EXCLUDE_TERMS = new RegExp(
   [
-    "\\b(vs|v\\.)\\b", "cup final", "league", "tournament", "striker",
-    "\\bgoal(s)?\\b", "\\bcoach\\b", "playoff", "\\bseason\\b", "\\bfixture",
+    "\\b(vs|v\\.)\\b", "cup final", "\\bleague\\b", "tournament", "striker",
+    // "season" is only sports when it is not a weather season, and "league" needs
+    // word boundaries or it matches "colleague".
+    "\\bgoal(s)?\\b", "\\bcoach\\b", "playoff",
+    "(?<!monsoon |hurricane |wildfire |fire |rainy |storm |cyclone |flood |typhoon |dry )\\bseason\\b",
+    "\\bfixture",
     "friendly match", "test match",
-    "election", "poll", "campaign", "vote", "ballot", "parliament", "senate",
-    "congress", "minister (says|denies)", "diplomat", "summit", "treaty",
+    // Each of these used to match inside unrelated words ("poll" in "pollution",
+    // "vote" in "devoted") or in real disaster/conflict stories ("military
+    // campaign", "volcano summit"), silently dropping genuine alerts.
+    "election", "\\bpolls?\\b",
+    "(?<!military |bombing |air |terror |insurgent |offensive )\\bcampaign\\b",
+    "\\bvot(e|es|ed|ing|er|ers)\\b", "\\bballots?\\b", "parliament", "senate",
+    "congress", "minister (says|denies)", "diplomat",
+    "(?<!volcano |volcanic |mountain |crater |peak )\\bsummit\\b", "treaty",
     "trump", "biden", "budget", "\\btax\\b", "inflation", "\\bstocks?\\b",
     "\\bshares?\\b", "stock market", "bond market", "economy", "trade deal",
     "earnings", "quarterly", "wall street", "nasdaq",
-    "verdict", "trial", "lawsuit", "court (rules|hears)", "sentenced",
+    "verdict", "\\btrials?\\b", "lawsuit", "court (rules|hears)", "sentenced",
     "\\bactor\\b", "\\bsinger\\b", "celebrity", "\\bfilm\\b", "\\bmovie\\b", "\\balbum\\b", "box office",
     "wins award", "awards", "premiere",
     // Spanish false-positive guards
@@ -271,6 +281,97 @@ const PLACES = [
   { name: "Kerala", region: "INDIA", lat: 10.8505, lng: 76.2711 },
   { name: "Assam", region: "INDIA", lat: 26.2006, lng: 92.9376 },
   { name: "India", region: "INDIA", lat: 20.5937, lng: 78.9629 },
+  // --- more Indian states / UTs (so state-level headlines resolve) ---
+  { name: "Uttar Pradesh", region: "INDIA", lat: 26.8467, lng: 80.9462 },
+  { name: "Madhya Pradesh", region: "INDIA", lat: 22.9734, lng: 78.6569 },
+  { name: "Rajasthan", region: "INDIA", lat: 27.0238, lng: 74.2179 },
+  { name: "West Bengal", region: "INDIA", lat: 22.9868, lng: 87.8550 },
+  { name: "Odisha", region: "INDIA", lat: 20.9517, lng: 85.0985 },
+  { name: "Jharkhand", region: "INDIA", lat: 23.6102, lng: 85.2799 },
+  { name: "Chhattisgarh", region: "INDIA", lat: 21.2787, lng: 81.8661 },
+  { name: "Haryana", region: "INDIA", lat: 29.0588, lng: 76.0856 },
+  { name: "Himachal Pradesh", region: "INDIA", lat: 31.1048, lng: 77.1734 },
+  { name: "Uttarakhand", region: "INDIA", lat: 30.0668, lng: 79.0193 },
+  { name: "Goa", region: "INDIA", lat: 15.2993, lng: 74.1240 },
+  { name: "Tripura", region: "INDIA", lat: 23.9408, lng: 91.9882 },
+  { name: "Meghalaya", region: "INDIA", lat: 25.4670, lng: 91.3662 },
+  { name: "Nagaland", region: "INDIA", lat: 26.1584, lng: 94.5624 },
+  { name: "Mizoram", region: "INDIA", lat: 23.1645, lng: 92.9376 },
+  { name: "Arunachal Pradesh", region: "INDIA", lat: 28.2180, lng: 94.7278 },
+  { name: "Sikkim", region: "INDIA", lat: 27.5330, lng: 88.5122 },
+  { name: "Jammu and Kashmir", region: "INDIA", lat: 33.7782, lng: 76.5762 },
+  { name: "Ladakh", region: "INDIA", lat: 34.1526, lng: 77.5771 },
+  // --- more Indian cities ---
+  { name: "Varanasi", region: "INDIA", lat: 25.3176, lng: 82.9739 },
+  { name: "Agra", region: "INDIA", lat: 27.1767, lng: 78.0081 },
+  { name: "Prayagraj", region: "INDIA", lat: 25.4358, lng: 81.8463 },
+  { name: "Noida", region: "INDIA", lat: 28.5355, lng: 77.3910 },
+  { name: "Gurugram", region: "INDIA", lat: 28.4595, lng: 77.0266 },
+  { name: "Gurgaon", region: "INDIA", lat: 28.4595, lng: 77.0266 },
+  { name: "Ghaziabad", region: "INDIA", lat: 28.6692, lng: 77.4538 },
+  { name: "Faridabad", region: "INDIA", lat: 28.4089, lng: 77.3178 },
+  { name: "Meerut", region: "INDIA", lat: 28.9845, lng: 77.7064 },
+  { name: "Bareilly", region: "INDIA", lat: 28.3670, lng: 79.4304 },
+  { name: "Gorakhpur", region: "INDIA", lat: 26.7606, lng: 83.3732 },
+  { name: "Aligarh", region: "INDIA", lat: 27.8974, lng: 78.0880 },
+  { name: "Moradabad", region: "INDIA", lat: 28.8386, lng: 78.7733 },
+  { name: "Jhansi", region: "INDIA", lat: 25.4484, lng: 78.5685 },
+  { name: "Mathura", region: "INDIA", lat: 27.4924, lng: 77.6737 },
+  { name: "Amritsar", region: "INDIA", lat: 31.6340, lng: 74.8723 },
+  { name: "Ludhiana", region: "INDIA", lat: 30.9010, lng: 75.8573 },
+  { name: "Jalandhar", region: "INDIA", lat: 31.3260, lng: 75.5762 },
+  { name: "Patiala", region: "INDIA", lat: 30.3398, lng: 76.3869 },
+  { name: "Mohali", region: "INDIA", lat: 30.7046, lng: 76.7179 },
+  { name: "Ambala", region: "INDIA", lat: 30.3782, lng: 76.7767 },
+  { name: "Rohtak", region: "INDIA", lat: 28.8955, lng: 76.6066 },
+  { name: "Panipat", region: "INDIA", lat: 29.3909, lng: 76.9635 },
+  { name: "Hisar", region: "INDIA", lat: 29.1492, lng: 75.7217 },
+  { name: "Jammu", region: "INDIA", lat: 32.7266, lng: 74.8570 },
+  { name: "Haridwar", region: "INDIA", lat: 29.9457, lng: 78.1642 },
+  { name: "Rishikesh", region: "INDIA", lat: 30.0869, lng: 78.2676 },
+  { name: "Jodhpur", region: "INDIA", lat: 26.2389, lng: 73.0243 },
+  { name: "Udaipur", region: "INDIA", lat: 24.5854, lng: 73.7125 },
+  { name: "Ajmer", region: "INDIA", lat: 26.4499, lng: 74.6399 },
+  { name: "Vadodara", region: "INDIA", lat: 22.3072, lng: 73.1812 },
+  { name: "Rajkot", region: "INDIA", lat: 22.3039, lng: 70.8022 },
+  { name: "Nashik", region: "INDIA", lat: 19.9975, lng: 73.7898 },
+  { name: "Aurangabad", region: "INDIA", lat: 19.8762, lng: 75.3433 },
+  { name: "Thane", region: "INDIA", lat: 19.2183, lng: 72.9781 },
+  { name: "Navi Mumbai", region: "INDIA", lat: 19.0330, lng: 73.0297 },
+  { name: "Kolhapur", region: "INDIA", lat: 16.7050, lng: 74.2433 },
+  { name: "Jabalpur", region: "INDIA", lat: 23.1815, lng: 79.9864 },
+  { name: "Gwalior", region: "INDIA", lat: 26.2183, lng: 78.1828 },
+  { name: "Ujjain", region: "INDIA", lat: 23.1765, lng: 75.7885 },
+  { name: "Madurai", region: "INDIA", lat: 9.9252, lng: 78.1198 },
+  { name: "Tiruchirappalli", region: "INDIA", lat: 10.7905, lng: 78.7047 },
+  { name: "Vellore", region: "INDIA", lat: 12.9165, lng: 79.1325 },
+  { name: "Puducherry", region: "INDIA", lat: 11.9416, lng: 79.8083 },
+  { name: "Kozhikode", region: "INDIA", lat: 11.2588, lng: 75.7804 },
+  { name: "Thrissur", region: "INDIA", lat: 10.5276, lng: 76.2144 },
+  { name: "Belagavi", region: "INDIA", lat: 15.8497, lng: 74.4977 },
+  { name: "Kalaburagi", region: "INDIA", lat: 17.3297, lng: 76.8343 },
+  { name: "Ballari", region: "INDIA", lat: 15.1394, lng: 76.9214 },
+  { name: "Vijayapura", region: "INDIA", lat: 16.8302, lng: 75.7100 },
+  { name: "Davanagere", region: "INDIA", lat: 14.4644, lng: 75.9218 },
+  { name: "Shivamogga", region: "INDIA", lat: 13.9299, lng: 75.5681 },
+  { name: "Tumakuru", region: "INDIA", lat: 13.3379, lng: 77.1173 },
+  { name: "Warangal", region: "INDIA", lat: 17.9689, lng: 79.5941 },
+  { name: "Guntur", region: "INDIA", lat: 16.3067, lng: 80.4365 },
+  { name: "Tirupati", region: "INDIA", lat: 13.6288, lng: 79.4192 },
+  { name: "Nellore", region: "INDIA", lat: 14.4426, lng: 79.9865 },
+  { name: "Kurnool", region: "INDIA", lat: 15.8281, lng: 78.0373 },
+  { name: "Cuttack", region: "INDIA", lat: 20.4625, lng: 85.8830 },
+  { name: "Jamshedpur", region: "INDIA", lat: 22.8046, lng: 86.2029 },
+  { name: "Dhanbad", region: "INDIA", lat: 23.7957, lng: 86.4304 },
+  { name: "Siliguri", region: "INDIA", lat: 26.7271, lng: 88.3953 },
+  { name: "Howrah", region: "INDIA", lat: 22.5958, lng: 88.2636 },
+  { name: "Darjeeling", region: "INDIA", lat: 27.0410, lng: 88.2663 },
+  { name: "Muzaffarpur", region: "INDIA", lat: 26.1209, lng: 85.3647 },
+  { name: "Bhagalpur", region: "INDIA", lat: 25.2425, lng: 87.0117 },
+  { name: "Dibrugarh", region: "INDIA", lat: 27.4728, lng: 94.9120 },
+  { name: "Aizawl", region: "INDIA", lat: 23.7271, lng: 92.7176 },
+  { name: "Kohima", region: "INDIA", lat: 25.6751, lng: 94.1086 },
+  { name: "Itanagar", region: "INDIA", lat: 27.0844, lng: 93.6053 },
 
   // ---------- EMEA ----------
   { name: "London", region: "EMEA", lat: 51.5072, lng: -0.1276 },
@@ -412,6 +513,38 @@ const PLACES = [
   { name: "Bolivia", region: "AMERICAS", lat: -16.2902, lng: -63.5887 },
 ];
 
+// How precise a pin is. "country" and "state" pins sit at the centre of a large
+// area (or a region too big for a distance check), so they are fine for the map
+// but meaningless for "is this within 50 km of someone". Everything else in the
+// gazetteer is a single city or town -> "city". api/notify.js uses this to
+// decide which alerts may trigger an employee email, so a new country or state
+// added to PLACES must also be added here or it will be treated as a city.
+const COUNTRY_NAMES = new Set([
+  "Japan", "China", "Philippines", "Indonesia", "Thailand", "South Korea", "North Korea",
+  "Australia", "New Zealand", "Malaysia", "Taiwan", "Vietnam", "Pakistan", "Bangladesh",
+  "Myanmar", "Nepal", "Afghanistan", "Cambodia", "Sri Lanka", "India",
+  "United Kingdom", "France", "Germany", "Spain", "Italy", "Greece", "Russia", "Ukraine",
+  "Turkey", "Egypt", "Nigeria", "Kenya", "South Africa", "Ethiopia",
+  "Democratic Republic of Congo", "DR Congo", "UAE", "Saudi Arabia", "Israel", "Lebanon",
+  "Poland", "Iran", "Iraq", "Syria", "South Sudan", "Sudan", "Yemen", "Libya", "Somalia",
+  "Mali", "Morocco", "United States", "Canada", "Mexico", "Guatemala", "Haiti", "Cuba",
+  "Brazil", "Argentina", "Colombia", "Peru", "Chile", "Venezuela", "Ecuador", "Bolivia",
+]);
+// States, provinces and large regions/islands.
+const STATE_NAMES = new Set([
+  "Karnataka", "Kerala", "Tamil Nadu", "Telangana", "Andhra Pradesh", "Bihar", "Punjab",
+  "Kashmir", "Manipur", "Gujarat", "Maharashtra", "Assam",
+  "Uttar Pradesh", "Madhya Pradesh", "Rajasthan", "West Bengal", "Odisha", "Jharkhand",
+  "Chhattisgarh", "Haryana", "Himachal Pradesh", "Uttarakhand", "Goa", "Tripura",
+  "Meghalaya", "Nagaland", "Mizoram", "Arunachal Pradesh", "Sikkim", "Jammu and Kashmir",
+  "Ladakh", "California", "Florida", "Texas", "Mindanao", "Sumatra", "Sulawesi", "West Bank",
+]);
+function levelOf(name) {
+  if (COUNTRY_NAMES.has(name)) return "country";
+  if (STATE_NAMES.has(name)) return "state";
+  return "city";
+}
+
 const SORTED_PLACES = [...PLACES].sort((a, b) => b.name.length - a.name.length);
 
 // Strip accents so "Sao Paulo" in a headline matches "São Paulo" in the
@@ -426,7 +559,7 @@ function findLocation(text = "") {
     const escaped = deaccent(place.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(`\\b${escaped}\\b`, "i");
     if (re.test(haystack)) {
-      return { name: place.name, lat: place.lat, lng: place.lng, region: place.region };
+      return { name: place.name, lat: place.lat, lng: place.lng, region: place.region, level: levelOf(place.name) };
     }
   }
   return null;
@@ -809,11 +942,62 @@ function sourceFromUrl(url) {
     return "News wire";
   }
 }
+// Feeds that are one city's (or one state's) local desk. Stories from them are
+// local to that place even when the headline never names it ("Fire breaks out
+// at factory, 3 injured"), so they fall back to the desk's own location when
+// no place is found in the text. Substring match, case-insensitive.
+const FEED_PLACE = {
+  "-2128833038.cms": "Bengaluru",       // Times of India city desks
+  "-2128838597.cms": "Mumbai",
+  "-2128839596.cms": "Delhi",
+  "-2128816011.cms": "Hyderabad",
+  "-2128833036.cms": "Chennai",
+  "-2128830821.cms": "Kolkata",
+  "-2128821991.cms": "Pune",
+  "-2128838452.cms": "Ahmedabad",
+  "/3947060.cms": "Jaipur",
+  "-2128819658.cms": "Lucknow",
+  "thehindu.com/news/cities/bangalore": "Bengaluru",   // The Hindu city desks
+  "thehindu.com/news/cities/mumbai": "Mumbai",
+  "thehindu.com/news/cities/delhi": "Delhi",
+  "thehindu.com/news/cities/hyderabad": "Hyderabad",
+  "thehindu.com/news/cities/chennai": "Chennai",
+  "thehindu.com/news/cities/kochi": "Kochi",
+  "thehindu.com/news/cities/thiruvananthapuram": "Thiruvananthapuram",
+  "thehindu.com/news/cities/vijayawada": "Vijayawada",
+  "thehindu.com/news/cities/bhopal": "Bhopal",
+  "indianexpress.com/section/cities/bangalore": "Bengaluru",   // Indian Express
+  "indianexpress.com/section/cities/mumbai": "Mumbai",
+  "indianexpress.com/section/cities/delhi": "Delhi",
+  "indianexpress.com/section/cities/pune": "Pune",
+  "indianexpress.com/section/cities/kolkata": "Kolkata",
+  "indianexpress.com/section/cities/chandigarh": "Chandigarh",
+  "deccanherald.com/rss/karnataka": "Karnataka",       // state desks
+  "States/Karnataka": "Karnataka",
+  "States/Tamil_Nadu": "Tamil Nadu",
+  "States/Kerala": "Kerala",
+  "States/Telangana": "Telangana",
+  "States/Andhra_Pradesh": "Andhra Pradesh",
+  "telegraphindia.com/rss/west-bengal": "West Bengal",
+  "tribuneindia.com/rss/feed?catId=17": "Chandigarh",
+};
+function feedDefaultPlace(url) {
+  const u = url.toLowerCase();
+  for (const [key, place] of Object.entries(FEED_PLACE)) {
+    if (u.includes(key.toLowerCase())) return place;
+  }
+  return null;
+}
+function placeByName(name) {
+  const p = PLACES.find((x) => x.name === name);
+  return p ? { name: p.name, lat: p.lat, lng: p.lng, region: p.region, level: levelOf(p.name) } : null;
+}
+
 async function fetchFeed(url) {
   // Per-feed timeout is essential: all feeds are fetched with Promise.all, so
   // without it a single dead or slow feed would stall the entire /api/news
   // response until the platform kills the function — the user sees an endless
-  // "Connecting to the feed...". 6s is generous for RSS; a feed slower than
+  // "Connecting to the feed...". 4s is generous for RSS; a feed slower than
   // that is treated as absent (returns []) and the rest proceed.
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 4000);
@@ -824,7 +1008,8 @@ async function fetchFeed(url) {
     });
     if (!res.ok) return [];
     const xml = await res.text();
-    return parseRSS(xml).map((item) => ({ ...item, source: sourceFromUrl(url) }));
+    const defaultPlace = feedDefaultPlace(url);
+    return parseRSS(xml).map((item) => ({ ...item, source: sourceFromUrl(url), defaultPlace }));
   } catch {
     return [];
   } finally {
@@ -888,6 +1073,10 @@ function normalizeForDedupe(title) {
 // coverage up without letting genuinely stale items surface.
 const MAX_AGE_MS = 18 * 60 * 60 * 1000;
 
+// Items kept per region. This was 10, which capped the whole dashboard at ~40
+// alerts and left India with a handful, most of them unplottable.
+const REGION_CAP = 30;
+
 function buildNewsItem(raw, fallbackRegion) {
   const risk = classifyRisk(raw.title);
   if (!risk) return null;
@@ -895,7 +1084,12 @@ function buildNewsItem(raw, fallbackRegion) {
   const ts = raw.pubDate ? new Date(raw.pubDate).getTime() : NaN;
   if (!ts || isNaN(ts) || Date.now() - ts > MAX_AGE_MS) return null;
 
-  const loc = findLocation(`${raw.title} ${raw.description || ""}`);
+  let loc = findLocation(`${raw.title} ${raw.description || ""}`);
+  let inferred = false;
+  if (!loc && raw.defaultPlace) {
+    loc = placeByName(raw.defaultPlace);
+    inferred = Boolean(loc);
+  }
   const region = loc ? loc.region : fallbackRegion;
   if (!region) return null;
 
@@ -907,7 +1101,10 @@ function buildNewsItem(raw, fallbackRegion) {
     tag: categorize(raw.title),
     risk,
     description: (raw.description || "").slice(0, 400),
-    location: loc ? { name: loc.name, lat: loc.lat, lng: loc.lng } : null,
+    // inferred: true means the pin is the feed's city desk, not a place named in
+    // the story. Fine for the map, but anything that acts on proximity (e.g.
+    // emailing nearby staff) should ignore these.
+    location: loc ? { name: loc.name, lat: loc.lat, lng: loc.lng, level: loc.level, ...(inferred ? { inferred: true } : {}) } : null,
     region,
     _ts: ts,
   };
@@ -917,7 +1114,11 @@ function buildNewsItem(raw, fallbackRegion) {
 // them like a news item so the front end treats them identically.
 function buildQuakeItem(q) {
   if (Date.now() - q._ts > MAX_AGE_MS) return null;
-  const region = regionFromCoords(q.lat, q.lng);
+  // USGS names the place ("Barpak, Nepal"), so use that first. The lat/lng boxes
+  // are only the fallback (open ocean, or places not in the gazetteer) because
+  // the India box also covers Pakistan, Nepal, Bangladesh and Sri Lanka.
+  const named = findLocation(q.place);
+  const region = named ? named.region : regionFromCoords(q.lat, q.lng);
   return {
     title: q.title,
     url: q.url,
@@ -1028,7 +1229,7 @@ export default async function handler(req, res) {
       // Most recent first. Severity already decided admission; within the
       // survivors, freshness is what keeps the box from looking stale.
       items.sort((a, b) => b._ts - a._ts);
-      regions[key] = items.slice(0, 10).map(({ _ts, ...rest }) => rest);
+      regions[key] = items.slice(0, REGION_CAP).map(({ _ts, ...rest }) => rest);
     }
 
     // Combined feed for the ticker / global view.
@@ -1044,6 +1245,19 @@ export default async function handler(req, res) {
     }
     all.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 
+    // Persist BEFORE responding. This used to run after res.json(), but a
+    // serverless function can be frozen the moment the response is sent, so the
+    // save could silently never finish and history would have gaps. The wait is
+    // capped at 2.5s so a slow database cannot hold the page hostage, and since
+    // this route is served from cache with stale-while-revalidate, visitors
+    // almost never sit through this run anyway.
+    const saving = saveEvents(all)
+      .then(({ failed }) => {
+        if (failed > 0) console.error(`saveEvents: ${failed} of ${all.length} items failed to persist`);
+      })
+      .catch((err) => console.error("saveEvents: batch failed entirely —", err.message));
+    await Promise.race([saving, new Promise((resolve) => setTimeout(resolve, 2500))]);
+
     // Cache strategy tuned so users almost never wait on the ~88-feed fetch:
     //   s-maxage=120        — a fresh response is reused for 2 minutes
     //   stale-while-revalidate=600 — for 10 more minutes, the (stale) cached
@@ -1052,22 +1266,11 @@ export default async function handler(req, res) {
     // get an immediate response almost every time rather than waiting for it.
     res.setHeader("Cache-Control", "s-maxage=120, stale-while-revalidate=600");
     res.status(200).json({
-      all: all.slice(0, 30),
+      all: all.slice(0, REGION_CAP * 4),
       regions,
       updatedAt: new Date().toISOString(),
     });
 
-    // Persisted AFTER the response is sent, so a slow or briefly-unreachable
-    // database can never add latency to the page people are looking at. This
-    // is what api/history.js later reads from — the live feed above never
-    // reads it back, so a persistence failure here degrades history, not the
-    // live view.
-    try {
-      const { saved, failed } = await saveEvents(all);
-      if (failed > 0) console.error(`saveEvents: ${failed} of ${all.length} items failed to persist`);
-    } catch (err) {
-      console.error("saveEvents: batch failed entirely —", err.message);
-    }
   } catch (err) {
     return res.status(500).json({ error: "Could not reach the news providers." });
   }
